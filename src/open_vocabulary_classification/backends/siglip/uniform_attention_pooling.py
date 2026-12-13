@@ -44,15 +44,14 @@ class UniformAttentionPooling:
         RuntimeError
             If the attention of the head keeps separate query, key and value weights.
         """
-        patch_weights: torch.Tensor = (
-            torch.ones(tokens.shape[:2], dtype=tokens.dtype, device=tokens.device)
-            if patch_mask is None
-            else patch_mask.to(device=tokens.device, dtype=tokens.dtype)
-        )
-        patch_counts: torch.Tensor = patch_weights.sum(dim=1, keepdim=True)
-        if bool((patch_counts == 0).any()):
-            raise ValueError("every image needs at least one patch in patch_mask.")
-        mean_tokens: torch.Tensor = (tokens * patch_weights.unsqueeze(-1)).sum(dim=1) / patch_counts
+        if patch_mask is None:
+            mean_tokens: torch.Tensor = tokens.mean(dim=1)
+        else:
+            patch_weights: torch.Tensor = patch_mask.to(device=tokens.device, dtype=tokens.dtype)
+            patch_counts: torch.Tensor = patch_weights.sum(dim=1, keepdim=True)
+            if bool((patch_counts == 0).any()):
+                raise ValueError("every image needs at least one patch in patch_mask.")
+            mean_tokens = (tokens * patch_weights.unsqueeze(-1)).sum(dim=1) / patch_counts
         attention: torch.nn.MultiheadAttention = head.attention
         if attention.kdim != attention.embed_dim or attention.vdim != attention.embed_dim:
             raise RuntimeError("the pooling attention must pack its query, key and value weights into one matrix.")

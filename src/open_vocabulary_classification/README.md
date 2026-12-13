@@ -18,7 +18,8 @@ presets of every supported model, and the backends implementing the interface.
 | [prompt/](./prompt/README.md) | `Prompt`, its query types, and text templates. |
 | [result/](./result/README.md) | `ClassificationResult` and the scoring of logits. |
 | [cache/](./cache/README.md) | Prompt embedding caches. |
-| [backends/](./backends/README.md) | Concrete classifiers, one sub-package per backend. |
+| [backends/](./backends/README.md) | Concrete classifiers, one sub-package per backend, and the towers they run. |
+| [onnx/](./onnx/README.md) | Export of the towers to ONNX and classifiers on the exported graphs. |
 | [config/](./config/README.md) | YAML presets of every backend, loaded by `PresetCatalog`. |
 | [cli/](./cli/README.md) | The `open-vocabulary-classify` command. |
 | [array_types.py](./array_types.py) | NumPy array aliases (`FloatArray`, `IntArray`, `BoolArray`). |

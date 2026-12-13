@@ -2,11 +2,14 @@ import io
 import json
 from pathlib import Path
 
+import numpy as np
 import pytest
 from PIL import Image
 
 from open_vocabulary_classification import (
     ClassifierBackend,
+    ClassifierSettings,
+    Device,
     ImagePooling,
     PresetCatalog,
     Prompt,
@@ -280,3 +283,44 @@ def test_invalid_arguments_are_reported_before_loading(
     with pytest.raises(SystemExit):
         run(resolved)
     assert message in capsys.readouterr().err
+
+
+def classifications_of(output: str) -> list[list[tuple[str, float]]]:
+    lines: list[dict[str, object]] = [json.loads(line) for line in output.splitlines()]
+    images: list[list[tuple[str, float]]] = []
+    for line in lines:
+        classifications: object = line["classifications"]
+        assert isinstance(classifications, list)
+        entries: list[tuple[str, float]] = []
+        for classification in classifications:
+            assert isinstance(classification, dict)
+            entries.append((str(classification["class_name"]), float(classification["score"])))
+        images.append(entries)
+    return images
+
+
+def test_onnx_runtime_classifies_like_pytorch(
+    checkpoint_directory: Path, image_directory: Path, tmp_path: Path
+) -> None:
+    export_directory: Path = tmp_path / "siglip_onnx"
+    ClassifierSettings(
+        backend=ClassifierBackend.SIGLIP,
+        weights_path=str(checkpoint_directory / "siglip"),
+        image_pooling=ImagePooling.ATTENTION,
+        device=Device.CPU,
+    ).export_onnx(export_directory)
+    arguments: list[str] = [str(image_directory), "--classes", "cat", "dog", "--top-k", "2"]
+    expected: list[list[tuple[str, float]]] = classifications_of(
+        run([*arguments, *siglip_arguments(checkpoint_directory)])
+    )
+    onnx_arguments: list[str] = ["--weights", str(export_directory), "--backend", "siglip", "--runtime", "onnx"]
+    common_arguments: list[str] = ["--device", "cpu", "--templates", "{}", "--format", "jsonl"]
+    images: list[list[tuple[str, float]]] = classifications_of(run([*arguments, *onnx_arguments, *common_arguments]))
+    assert [[name for name, _ in entries] for entries in images] == [
+        [name for name, _ in entries] for entries in expected
+    ]
+    np.testing.assert_allclose(
+        [[score for _, score in entries] for entries in images],
+        [[score for _, score in entries] for entries in expected],
+        atol=1e-5,
+    )

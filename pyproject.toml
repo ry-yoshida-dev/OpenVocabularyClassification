@@ -35,7 +35,8 @@ Homepage = "https://github.com/ry-yoshida-dev/OpenVocabularyClassification"
 "Bug Tracker" = "https://github.com/ry-yoshida-dev/OpenVocabularyClassification/issues"
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "types-PyYAML", "mypy", "basedpyright", "ruff"]
+onnx = ["inference-engine[onnx] @ git+https://github.com/ry-yoshida-dev/InferenceEngine.git"]
+dev = ["open-vocabulary-classification[onnx]", "pytest>=8.0", "types-PyYAML", "mypy", "basedpyright", "ruff"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -51,7 +52,11 @@ markers = ["pretrained: downloads real model weights; run with --run-pretrained"
 [tool.mypy]
 strict = true
 mypy_path = "src"
-untyped_calls_exclude = ["transformers.modeling_utils", "transformers.models.clip.processing_clip"]
+untyped_calls_exclude = [
+    "transformers.modeling_utils",
+    "transformers.models.clip.processing_clip",
+    "transformers.models.auto.processing_auto",
+]
 
 [[tool.mypy.overrides]]
 module = ["conftest", "test_backends", "test_pretrained"]

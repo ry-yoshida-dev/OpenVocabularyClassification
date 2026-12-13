@@ -6,7 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import ClassVar, TextIO
 
-from inference_engine import Device, Precision
+from inference_engine import Device, Precision, RuntimeKind
 
 from ..classifier import OpenVocabularyClassifier
 from ..image_tiling import ImageTiling
@@ -26,12 +26,13 @@ class ClassifyCommand:
     Settings come from a packaged preset (``--preset clip/openai_vit_b16``), a YAML file in the preset format
     (``--config``) or a backend and weights (``--backend``, ``--weights``); ``--pooling``, ``--image-fit``,
     ``--templates``, ``--aggregation`` (steps as ``unit:timing:method``, or ``none``), ``--batch-size``,
-    ``--device`` and ``--precision`` override them. A class written as ``name:query,query`` (e.g. ``dog:dog,puppy``)
-    is queried by each query and reported as ``name``; a query ``@path`` is a visual query whose references are the
-    image file or the images of the directory at ``path`` (e.g. ``mug:@refs/mug``). A class given more than once
-    collects the queries of every argument. Images are read one mini-batch at a time, upright as their EXIF
-    orientation says; files that cannot be decoded are reported on the error stream and skipped. Invalid arguments
-    are reported before the model is loaded.
+    ``--runtime``, ``--device`` and ``--precision`` override them; ``--runtime onnx`` runs a directory written by
+    ``ClassifierSettings.export_onnx``, given as ``--weights``. A class written as ``name:query,query`` (e.g.
+    ``dog:dog,puppy``) is queried by each query and reported as ``name``; a query ``@path`` is a visual query whose
+    references are the image file or the images of the directory at ``path`` (e.g. ``mug:@refs/mug``). A class given
+    more than once collects the queries of every argument. Images are read one mini-batch at a time, upright as
+    their EXIF orientation says; files that cannot be decoded are reported on the error stream and skipped. Invalid
+    arguments are reported before the model is loaded.
 
     Installed as the ``open-vocabulary-classify`` script.
     """
@@ -183,6 +184,9 @@ class ClassifyCommand:
             help="aggregation steps as unit:timing:method, e.g. template:embedding:mean prompt:similarity:max, or none",
         )
         parser.add_argument("--batch-size", type=int)
+        parser.add_argument(
+            "--runtime", type=RuntimeKind, choices=list(RuntimeKind), help="onnx runs an exported directory (--weights)"
+        )
         parser.add_argument("--device", type=Device, choices=list(Device))
         parser.add_argument("--precision", type=Precision, choices=list(Precision))
         parser.add_argument("--tile-grid", type=int, help="also classify a grid of this many tiles per side")
@@ -226,6 +230,7 @@ class ClassifyCommand:
             if namespace.aggregation is None
             else cls._aggregation(parser, namespace.aggregation),
             batch_size=base.batch_size if namespace.batch_size is None else namespace.batch_size,
+            runtime=base.runtime if namespace.runtime is None else namespace.runtime,
             device=base.device if namespace.device is None else namespace.device,
             precision=base.precision if namespace.precision is None else namespace.precision,
         )

@@ -11,7 +11,7 @@ Unit tests that run without downloading model weights. Tests marked `pretrained`
 | [conftest.py](./conftest.py) | Tiny randomly initialized checkpoints and the `--run-pretrained` option. |
 | [test_backends.py](./test_backends.py) | Backends compared with the `transformers` models on tiny checkpoints. |
 | [test_pretrained.py](./test_pretrained.py) | Backends with real weights. |
-| [test_cli.py](./test_cli.py) | Command-line prompt parsing, image discovery, text and JSON lines output, aggregation steps, preset listing and argument errors. |
+| [test_cli.py](./test_cli.py) | Command-line prompt parsing, image discovery, text and JSON lines output, aggregation steps, preset listing, argument errors and the ONNX runtime. |
 | [test_image_tiling.py](./test_image_tiling.py) | Tile sizes, overlap, order and validation. |
 | [test_letterbox.py](./test_letterbox.py) | Centered square padding, square images unchanged and fill color validation. |
 | [test_uniform_attention_pooling.py](./test_uniform_attention_pooling.py) | Patch mean through the MAP head equal to the head with uniform attention, padding excluded. |
@@ -23,3 +23,4 @@ Unit tests that run without downloading model weights. Tests marked `pretrained`
 | [test_text_templates.py](./test_text_templates.py) | Template filling and placeholder validation. |
 | [test_configuration.py](./test_configuration.py) | Presets loaded by `PresetCatalog`, `from_mapping` defaults and validation, backend capabilities and settings validation. |
 | [test_package_import.py](./test_package_import.py) | Importing the package loads no backend library. |
+| [test_onnx_export.py](./test_onnx_export.py) | Towers exported to ONNX matching the PyTorch classifier, one tower per graph, the manifest, and rejected exports and settings. |

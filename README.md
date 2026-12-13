@@ -4,6 +4,8 @@
 
 `open_vocabulary_classification` puts CLIP-family and SigLIP-family image classifiers behind one interface, so that models can be swapped and compared by changing configuration only. Application code builds a `Prompt` that maps each class name to text phrases (`TextQuery`), reference images (`VisualQuery`) or both, calls one `OpenVocabularyClassifier`, and reads one `ClassificationResult` type. Which model runs is decided by a `ClassifierSettings`, normally loaded from a YAML [preset](src/open_vocabulary_classification/config/README.md) by `PresetCatalog`.
 
+The towers run on PyTorch, or on ONNX Runtime after `ClassifierSettings.export_onnx` (CLIP family and fixed-resolution SigLIP; not SigLIP 2 NaFlex), with the same classifier code and results.
+
 The classifier also returns the embeddings it scores, for text-to-image search or for classifying stored embeddings without running the image tower again. The `open-vocabulary-classify` [command](src/open_vocabulary_classification/cli/README.md) classifies files and directories.
 
 | Backend | Models | Image poolings | Scores | Presets |
@@ -15,6 +17,7 @@ The classifier also returns the embeddings it scores, for text-to-image search o
 
 ```bash
 pip install .
+pip install ".[onnx]"  # ONNX export and ONNX Runtime; use onnxruntime-gpu instead of onnxruntime for CUDA and TensorRT
 ```
 
 ## Usage
@@ -52,6 +55,19 @@ prompt = Prompt(
 )
 result = classifier.classify(image, prompt)
 print(result.top.class_name, result.top.matched_query)
+```
+
+Export the towers to ONNX once, then run them with ONNX Runtime; the export bakes in the image pooling:
+
+```python
+import dataclasses
+from pathlib import Path
+
+from open_vocabulary_classification import RuntimeKind
+
+settings = PresetCatalog.load(ClassifierBackend.CLIP, "openai_vit_b16")
+settings.export_onnx(Path("exports/clip_b16"))
+classifier = dataclasses.replace(settings, weights_path="exports/clip_b16", runtime=RuntimeKind.ONNX).build()
 ```
 
 From the command line:

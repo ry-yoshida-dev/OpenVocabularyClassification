@@ -2,6 +2,7 @@ classifier:
   backend: siglip
   weights_path: google/siglip-so400m-patch14-384
   image_pooling: attention
+  runtime: pytorch
   image_fit: letterbox
   text_templates:
     - "a photo of a {}."

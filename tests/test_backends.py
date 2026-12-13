@@ -33,7 +33,7 @@ from open_vocabulary_classification import (
     VisualReference,
 )
 from open_vocabulary_classification.array_types import FloatArray
-from open_vocabulary_classification.backends.clip import ClipArchitecture, ClipClassifier, MetaClip2Classifier
+from open_vocabulary_classification.backends.clip import ClipArchitecture, ClipClassifier
 from open_vocabulary_classification.backends.siglip import (
     Siglip2NaFlexClassifier,
     SiglipArchitecture,
@@ -108,7 +108,7 @@ def pooled_output(outputs: object) -> torch.Tensor:
     ("name", "classifier_type"),
     [
         ("clip", ClipClassifier),
-        ("metaclip_2", MetaClip2Classifier),
+        ("metaclip_2", ClipClassifier),
         ("siglip", SiglipClassifier),
         ("siglip2", Siglip2NaFlexClassifier),
     ],

@@ -1,8 +1,9 @@
 from collections.abc import Mapping
 from dataclasses import dataclass, field, fields
+from pathlib import Path
 from typing import TYPE_CHECKING
 
-from inference_engine import Device, Precision
+from inference_engine import Device, Precision, RuntimeKind
 
 from ..options import AggregationStep, ClassifierBackend, ImageFit, ImagePooling, PromptAggregation
 from ..prompt import TextTemplates
@@ -25,7 +26,10 @@ class ClassifierSettings:
     backend : ClassifierBackend
         Classifier family able to load ``weights_path``.
     weights_path : str
-        Hugging Face Hub model id or local checkpoint directory.
+        Hugging Face Hub model id or local checkpoint directory; with ``runtime`` ``ONNX``, a directory written by
+        ``export_onnx``.
+    runtime : RuntimeKind
+        Framework running the towers: ``PYTORCH`` loads the checkpoint, ``ONNX`` the exported graphs in ONNX Runtime.
     image_pooling : ImagePooling
         How the vision tokens are pooled into the image embedding; one of ``backend.supported_image_poolings``.
     image_fit : ImageFit
@@ -41,19 +45,20 @@ class ClassifierSettings:
     device : Device
         Device to run on.
     precision : Precision
-        Floating-point type of the model weights; ``float16`` needs a GPU. Embeddings and logits are always returned
-        in float64, whatever the precision of the model.
+        Floating-point type of the model weights; ``float16`` needs a GPU, and exported ONNX graphs run in
+        ``float32`` only. Embeddings and logits are always returned in float64, whatever the precision of the model.
 
     Raises
     ------
     ValueError
         If ``weights_path`` is blank, ``batch_size`` is not positive, the backend does not offer ``image_pooling``,
-        or a text template is invalid.
+        a text template is invalid, or ``runtime`` is ``ONNX`` with a precision other than ``float32``.
     """
 
     backend: ClassifierBackend
     weights_path: str
     image_pooling: ImagePooling
+    runtime: RuntimeKind = RuntimeKind.PYTORCH
     image_fit: ImageFit = ImageFit.LETTERBOX
     text_templates: tuple[str, ...] = ("{}",)
     aggregation: PromptAggregation = field(default_factory=PromptAggregation)
@@ -72,6 +77,8 @@ class ClassifierSettings:
                 + f"supported: {sorted(pooling.value for pooling in self.backend.supported_image_poolings)}"
             )
         TextTemplates(self.text_templates)
+        if self.runtime is RuntimeKind.ONNX and self.precision is not Precision.FLOAT32:
+            raise ValueError(f"exported ONNX graphs run in float32 only. got {self.precision}")
 
     @classmethod
     def from_mapping(cls, values: Mapping[str, object]) -> "ClassifierSettings":
@@ -111,6 +118,7 @@ class ClassifierSettings:
             backend=required.backend,
             weights_path=required.weights_path,
             image_pooling=required.image_pooling,
+            runtime=config_values.member("runtime", RuntimeKind, required.runtime),
             image_fit=config_values.member("image_fit", ImageFit, required.image_fit),
             text_templates=config_values.texts("text_templates", required.text_templates),
             aggregation=PromptAggregation.of(
@@ -127,8 +135,9 @@ class ClassifierSettings:
         """
         Load the classifier of ``backend`` with these settings.
 
-        Only the sub-package of ``backend`` is imported. The ``model_type`` of the checkpoint configuration selects
-        the architecture within the family (CLIP or MetaCLIP 2, fixed-resolution SigLIP or SigLIP 2 NaFlex).
+        With ``runtime`` ``PYTORCH``, only the sub-package of ``backend`` is imported, and the ``model_type`` of the
+        checkpoint configuration selects the architecture within the family (CLIP or MetaCLIP 2, fixed-resolution
+        SigLIP or SigLIP 2 NaFlex). With ``ONNX``, the export directory records the architecture.
 
         Returns
         -------
@@ -138,14 +147,37 @@ class ClassifierSettings:
         Raises
         ------
         ValueError
-            If the checkpoint has an architecture of another backend.
+            If the checkpoint has an architecture of another backend, or an ONNX export was made for another backend
+            or pooling.
         """
-        match self.backend:
-            case ClassifierBackend.CLIP:
-                from ..backends.clip import ClipArchitecture
+        match self.runtime:
+            case RuntimeKind.PYTORCH:
+                from ..backends.architectures import DualEncoderArchitectures
 
-                return ClipArchitecture.of_checkpoint(self.weights_path).build(self)
-            case ClassifierBackend.SIGLIP:
-                from ..backends.siglip import SiglipArchitecture
+                return DualEncoderArchitectures.of_checkpoint(self.backend, self.weights_path).build(self)
+            case RuntimeKind.ONNX:
+                from ..onnx import OnnxClassifierLoader
 
-                return SiglipArchitecture.of_checkpoint(self.weights_path).build(self)
+                return OnnxClassifierLoader.load(self)
+
+    def export_onnx(self, directory: Path) -> None:
+        """
+        Export the towers of the checkpoint to ONNX graphs that settings with ``runtime`` ``ONNX`` load.
+
+        The towers are exported in float32 from the CPU, whatever ``device`` and ``precision`` say, with the pooling of
+        these settings baked in; the processor and the logit scale and bias are saved next to the graphs. Exporting
+        needs the ``onnx`` extra.
+
+        Parameters
+        ----------
+        directory : Path
+            Directory to write; created when missing, and files of an earlier export are overwritten.
+
+        Raises
+        ------
+        ValueError
+            If ``runtime`` is not ``PYTORCH``, or the architecture cannot be exported (SigLIP 2 NaFlex).
+        """
+        from ..onnx import ClassifierOnnxExporter
+
+        ClassifierOnnxExporter().export(self, directory)

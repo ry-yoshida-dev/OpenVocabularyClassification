@@ -1,4 +1,4 @@
-from inference_engine import Device, Precision
+from inference_engine import Device, Precision, RuntimeKind
 
 from .classifier import OpenVocabularyClassifier
 from .image_tiling import ImageTiling
@@ -56,6 +56,7 @@ __all__ = [
     "PromptAggregation",
     "PromptKind",
     "PromptQuery",
+    "RuntimeKind",
     "ScoreActivation",
     "TextQuery",
     "TextTemplates",
