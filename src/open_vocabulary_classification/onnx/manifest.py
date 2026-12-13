@@ -1,9 +1,8 @@
-import json
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
-from typing import ClassVar, cast
+from typing import ClassVar
 
-from inference_engine import RuntimeKind
+from inference_engine import ExportManifestFile, RuntimeKind
 
 from ..options import ClassifierBackend, ImagePooling
 
@@ -51,7 +50,7 @@ class OnnxExportManifest:
     MANIFEST_FILE: ClassVar[str] = "classifier_onnx.json"
     IMAGE_ENCODER_FILE: ClassVar[str] = "image_encoder.onnx"
     TEXT_ENCODER_FILE: ClassVar[str] = "text_encoder.onnx"
-    TRITON_REPOSITORY_DIRECTORY: ClassVar[str] = "model_repository"
+    TRITON_REPOSITORY_DIRECTORY: ClassVar[str] = ExportManifestFile.TRITON_REPOSITORY_DIRECTORY
 
     backend: ClassifierBackend
     model_type: str
@@ -69,10 +68,9 @@ class OnnxExportManifest:
             raise ValueError(f"logit_scale must be positive. got {self.logit_scale}")
         if self.text_token_limit <= 0:
             raise ValueError(f"text_token_limit must be positive. got {self.text_token_limit}")
-        if self.runtime is RuntimeKind.PYTORCH:
-            raise ValueError(f"an export holds graphs for ONNX Runtime or Triton. got {self.runtime}")
-        if not self.image_encoder.strip() or not self.text_encoder.strip():
-            raise ValueError("image_encoder and text_encoder must not be blank.")
+        ExportManifestFile.require_graphs(
+            self.runtime, {"image_encoder": self.image_encoder, "text_encoder": self.text_encoder}
+        )
 
     @classmethod
     def read(cls, directory: Path) -> "OnnxExportManifest":
@@ -96,31 +94,25 @@ class OnnxExportManifest:
         ------
         FileNotFoundError
             If the directory has no manifest.
+        KeyError
+            If a value is missing.
         TypeError
             If a value has the wrong type.
         ValueError
             If an enum value is unknown or a value is invalid.
         """
-        path: Path = directory / cls.MANIFEST_FILE
-        if not path.is_file():
-            raise FileNotFoundError(f"{directory} is not an ONNX export: {cls.MANIFEST_FILE} is missing.")
-        document: object = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(document, dict):
-            raise TypeError(f"{path} must hold a JSON object.")
-        values: dict[str, object] = cast(dict[str, object], document)
+        document: ExportManifestFile = ExportManifestFile.read(directory, cls.MANIFEST_FILE, "classifier")
         return cls(
-            backend=ClassifierBackend(cls._typed(values, "backend", str)),
-            model_type=cls._typed(values, "model_type", str),
-            image_pooling=ImagePooling(cls._typed(values, "image_pooling", str)),
-            logit_scale=cls._number(values, "logit_scale"),
-            logit_bias=cls._number(values, "logit_bias"),
-            text_token_limit=cls._typed(values, "text_token_limit", int),
-            source_weights_path=cls._typed(values, "source_weights_path", str),
-            runtime=RuntimeKind(cls._typed(values, "runtime", str)) if "runtime" in values else RuntimeKind.ONNX,
-            image_encoder=cls._typed(values, "image_encoder", str)
-            if "image_encoder" in values
-            else cls.IMAGE_ENCODER_FILE,
-            text_encoder=cls._typed(values, "text_encoder", str) if "text_encoder" in values else cls.TEXT_ENCODER_FILE,
+            backend=document.enum("backend", ClassifierBackend),
+            model_type=document.string("model_type"),
+            image_pooling=document.enum("image_pooling", ImagePooling),
+            logit_scale=document.number("logit_scale"),
+            logit_bias=document.number("logit_bias"),
+            text_token_limit=document.integer("text_token_limit"),
+            source_weights_path=document.string("source_weights_path"),
+            runtime=document.enum("runtime", RuntimeKind) if document.has("runtime") else RuntimeKind.ONNX,
+            image_encoder=document.string("image_encoder") if document.has("image_encoder") else cls.IMAGE_ENCODER_FILE,
+            text_encoder=document.string("text_encoder") if document.has("text_encoder") else cls.TEXT_ENCODER_FILE,
         )
 
     def write(self, directory: Path) -> None:
@@ -132,19 +124,4 @@ class OnnxExportManifest:
         directory : Path
             Existing export directory.
         """
-        (directory / self.MANIFEST_FILE).write_text(json.dumps(asdict(self), indent=2) + "\n", encoding="utf-8")
-
-    @classmethod
-    def _number(cls, values: dict[str, object], key: str) -> float:
-        if isinstance(values.get(key), int):
-            return float(cls._typed(values, key, int))
-        return cls._typed(values, key, float)
-
-    @staticmethod
-    def _typed[ValueT](values: dict[str, object], key: str, value_type: type[ValueT]) -> ValueT:
-        if key not in values:
-            raise KeyError(f"the ONNX export manifest lacks {key!r}.")
-        value: object = values[key]
-        if not isinstance(value, value_type) or isinstance(value, bool):
-            raise TypeError(f"{key} must be {value_type}. got {value!r}")
-        return value
+        ExportManifestFile.write(directory, self.MANIFEST_FILE, self)

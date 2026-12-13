@@ -169,7 +169,7 @@ def test_onnx_runtime_runs_in_float32_only(checkpoint_directory: Path, tmp_path:
 
 def test_directory_without_export_raises(checkpoint_directory: Path, tmp_path: Path) -> None:
     settings: ClassifierSettings = torch_settings(checkpoint_directory, "clip", ImagePooling.CLASS_TOKEN)
-    with pytest.raises(FileNotFoundError, match="not an ONNX export"):
+    with pytest.raises(FileNotFoundError, match="no classifier export"):
         onnx_settings(settings, tmp_path).build()
 
 
