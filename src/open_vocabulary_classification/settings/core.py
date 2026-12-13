@@ -3,13 +3,15 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from inference_engine import Device, OnnxExecutionProvider, Precision, RuntimeKind
+from inference_engine import Device, OnnxExecutionProvider, Precision, RuntimeKind, TritonProtocol
 
 from ..options import AggregationStep, ClassifierBackend, ImageFit, ImagePooling, PromptAggregation
 from ..prompt import TextTemplates
 from .config_values import ConfigValues
 
 if TYPE_CHECKING:
+    from inference_engine import TritonModelConfig
+
     from ..classifier import OpenVocabularyClassifier
 
 
@@ -27,9 +29,10 @@ class ClassifierSettings:
         Classifier family able to load ``weights_path``.
     weights_path : str
         Hugging Face Hub model id or local checkpoint directory; with ``runtime`` ``ONNX``, a directory written by
-        ``export_onnx``.
+        ``export_onnx``, and with ``TRITON``, one written by ``export_triton``.
     runtime : RuntimeKind
-        Framework running the towers: ``PYTORCH`` loads the checkpoint, ``ONNX`` the exported graphs in ONNX Runtime.
+        Framework running the towers: ``PYTORCH`` loads the checkpoint, ``ONNX`` the exported graphs in ONNX Runtime,
+        ``TRITON`` calls the exported graphs served by a Triton Inference Server.
     image_pooling : ImagePooling
         How the vision tokens are pooled into the image embedding; one of ``backend.supported_image_poolings``.
     image_fit : ImageFit
@@ -50,13 +53,18 @@ class ClassifierSettings:
     onnx_providers : tuple[OnnxExecutionProvider, ...]
         ONNX Runtime providers in priority order for ``runtime`` ``ONNX``, e.g. TensorRT, CUDA and CPU; empty takes
         the providers of ``device``. Ignored by the other runtimes.
+    triton_url : str
+        ``host:port`` of the Triton server for ``runtime`` ``TRITON``, by default port 8000 for HTTP and 8001 for
+        gRPC. Ignored by the other runtimes.
+    triton_protocol : TritonProtocol
+        Protocol to talk to the Triton server. Ignored by the other runtimes.
 
     Raises
     ------
     ValueError
-        If ``weights_path`` is blank, ``batch_size`` is not positive, the backend does not offer ``image_pooling``,
-        a text template is invalid, ``runtime`` is ``ONNX`` with a precision other than ``float32``, or
-        ``onnx_providers`` repeats a provider.
+        If ``weights_path`` or ``triton_url`` is blank, ``batch_size`` is not positive, the backend does not offer
+        ``image_pooling``, a text template is invalid, ``runtime`` is ``ONNX`` or ``TRITON`` with a precision other
+        than ``float32``, or ``onnx_providers`` repeats a provider.
     """
 
     backend: ClassifierBackend
@@ -70,6 +78,8 @@ class ClassifierSettings:
     device: Device = Device.AUTO
     precision: Precision = Precision.FLOAT32
     onnx_providers: tuple[OnnxExecutionProvider, ...] = ()
+    triton_url: str = "localhost:8000"
+    triton_protocol: TritonProtocol = TritonProtocol.HTTP
 
     def __post_init__(self) -> None:
         if not self.weights_path.strip():
@@ -82,10 +92,12 @@ class ClassifierSettings:
                 + f"supported: {sorted(pooling.value for pooling in self.backend.supported_image_poolings)}"
             )
         TextTemplates(self.text_templates)
-        if self.runtime is RuntimeKind.ONNX and self.precision is not Precision.FLOAT32:
+        if self.runtime in {RuntimeKind.ONNX, RuntimeKind.TRITON} and self.precision is not Precision.FLOAT32:
             raise ValueError(f"exported ONNX graphs run in float32 only. got {self.precision}")
         if len(set(self.onnx_providers)) != len(self.onnx_providers):
             raise ValueError(f"onnx_providers must not repeat a provider. got {list(self.onnx_providers)}")
+        if not self.triton_url.strip():
+            raise ValueError("triton_url must not be blank.")
 
     @classmethod
     def from_mapping(cls, values: Mapping[str, object]) -> "ClassifierSettings":
@@ -139,6 +151,8 @@ class ClassifierSettings:
             onnx_providers=tuple(
                 OnnxExecutionProvider(name) for name in config_values.texts("onnx_providers", required.onnx_providers)
             ),
+            triton_url=config_values.text("triton_url") if "triton_url" in values else required.triton_url,
+            triton_protocol=config_values.member("triton_protocol", TritonProtocol, required.triton_protocol),
         )
 
     def build(self) -> "OpenVocabularyClassifier":
@@ -147,7 +161,7 @@ class ClassifierSettings:
 
         With ``runtime`` ``PYTORCH``, only the sub-package of ``backend`` is imported, and the ``model_type`` of the
         checkpoint configuration selects the architecture within the family (CLIP or MetaCLIP 2, fixed-resolution
-        SigLIP or SigLIP 2 NaFlex). With ``ONNX``, the export directory records the architecture.
+        SigLIP or SigLIP 2 NaFlex). With ``ONNX`` and ``TRITON``, the export directory records the architecture.
 
         Returns
         -------
@@ -157,15 +171,15 @@ class ClassifierSettings:
         Raises
         ------
         ValueError
-            If the checkpoint has an architecture of another backend, or an ONNX export was made for another backend
-            or pooling.
+            If the checkpoint has an architecture of another backend, or an export was made for another backend,
+            pooling or runtime.
         """
         match self.runtime:
             case RuntimeKind.PYTORCH:
                 from ..backends.architectures import DualEncoderArchitectures
 
                 return DualEncoderArchitectures.of_checkpoint(self.backend, self.weights_path).build(self)
-            case RuntimeKind.ONNX:
+            case RuntimeKind.ONNX | RuntimeKind.TRITON:
                 from ..onnx import OnnxClassifierLoader
 
                 return OnnxClassifierLoader.load(self)
@@ -191,3 +205,34 @@ class ClassifierSettings:
         from ..onnx import ClassifierOnnxExporter
 
         ClassifierOnnxExporter().export(self, directory)
+
+    def export_triton(
+        self, directory: Path, model_name_prefix: str | None = None, config: "TritonModelConfig | None" = None
+    ) -> None:
+        """
+        Export the towers of the checkpoint as two models of a Triton model repository.
+
+        The graphs are exported as by ``export_onnx`` into ``directory/model_repository``, which a Triton server
+        serves (``tritonserver --model-repository=...``). ``directory`` keeps the processor and manifest that
+        settings with ``runtime`` ``TRITON`` load, the server being reached at ``triton_url``.
+
+        Parameters
+        ----------
+        directory : Path
+            Directory to write; created when missing, and files of an earlier export are overwritten.
+        model_name_prefix : str | None
+            Prefix of the two model names (``<prefix>_image_encoder`` and ``<prefix>_text_encoder``); None takes the
+            last component of ``weights_path``.
+        config : TritonModelConfig | None
+            Server-side batching, instances and TensorRT of both models; None runs every request as sent with ONNX
+            Runtime.
+
+        Raises
+        ------
+        ValueError
+            If ``runtime`` is not ``PYTORCH``, the architecture cannot be exported (SigLIP 2 NaFlex), or the model
+            names are not valid directory names.
+        """
+        from ..onnx import ClassifierOnnxExporter
+
+        ClassifierOnnxExporter().export_triton(self, directory, model_name_prefix, config)

@@ -1,7 +1,12 @@
 from pathlib import Path
 from typing import cast
 
-from inference_engine import GraphRuntime, OnnxGraphRuntime
+from inference_engine import (
+    GraphRuntime,
+    OnnxGraphRuntime,
+    RuntimeKind,
+    TritonGraphRuntime,
+)
 from transformers import AutoProcessor, ProcessorMixin
 
 from ..backends.architecture import DualEncoderArchitecture
@@ -14,7 +19,7 @@ from .manifest import OnnxExportManifest
 
 class OnnxClassifierLoader:
     """
-    Creates a classifier on the graphs of an ONNX export directory, run by ONNX Runtime.
+    Creates a classifier on the graphs of an export directory, run by ONNX Runtime or by a Triton server.
     """
 
     @staticmethod
@@ -25,8 +30,9 @@ class OnnxClassifierLoader:
         Parameters
         ----------
         settings : ClassifierSettings
-            Export directory as ``weights_path``, with the backend and pooling it was exported with; ``onnx_providers``
-            or else the providers of ``device`` run the graphs.
+            Export directory as ``weights_path``, with the backend and pooling it was exported with, and the
+            ``runtime`` it was exported for: with ``ONNX``, ``onnx_providers`` or else the providers of ``device`` run
+            the graphs; with ``TRITON``, the server at ``triton_url`` does, over ``triton_protocol``.
 
         Returns
         -------
@@ -36,7 +42,7 @@ class OnnxClassifierLoader:
         Raises
         ------
         ValueError
-            If the export was made for another backend or pooling.
+            If the export was made for another backend, pooling or runtime.
         TypeError
             If the saved processor cannot be loaded as a processor.
         """
@@ -49,6 +55,11 @@ class OnnxClassifierLoader:
                 f"{directory} bakes in {manifest.image_pooling} pooling, not {settings.image_pooling}; "
                 + "export the checkpoint again with this pooling."
             )
+        if manifest.runtime is not settings.runtime:
+            raise ValueError(
+                f"{directory} was exported for runtime {manifest.runtime}, not {settings.runtime}; "
+                + "export the checkpoint again for this runtime."
+            )
         processor: object = cast(object, AutoProcessor.from_pretrained(directory))
         if not isinstance(processor, ProcessorMixin):
             raise TypeError(f"{directory} holds no processor. got {type(processor)}")
@@ -57,8 +68,8 @@ class OnnxClassifierLoader:
         )
         towers: DualEncoderTowers = DualEncoderTowers(
             processor=processor,
-            image_encoder=OnnxClassifierLoader._graph(settings, directory / manifest.IMAGE_ENCODER_FILE),
-            text_encoder=OnnxClassifierLoader._graph(settings, directory / manifest.TEXT_ENCODER_FILE),
+            image_encoder=OnnxClassifierLoader._graph(settings, directory, manifest.image_encoder),
+            text_encoder=OnnxClassifierLoader._graph(settings, directory, manifest.text_encoder),
             logit_scale=manifest.logit_scale,
             logit_bias=manifest.logit_bias,
             text_token_limit=manifest.text_token_limit,
@@ -66,7 +77,9 @@ class OnnxClassifierLoader:
         return architecture.create(settings, towers)
 
     @staticmethod
-    def _graph(settings: ClassifierSettings, path: Path) -> GraphRuntime:
+    def _graph(settings: ClassifierSettings, directory: Path, name: str) -> GraphRuntime:
+        if settings.runtime is RuntimeKind.TRITON:
+            return TritonGraphRuntime(settings.triton_url, name, settings.triton_protocol)
         if settings.onnx_providers:
-            return OnnxGraphRuntime(path, settings.onnx_providers)
-        return OnnxGraphRuntime.on_device(path, settings.device)
+            return OnnxGraphRuntime(directory / name, settings.onnx_providers)
+        return OnnxGraphRuntime.on_device(directory / name, settings.device)

@@ -4,7 +4,7 @@
 
 `open_vocabulary_classification` puts CLIP-family and SigLIP-family image classifiers behind one interface, so that models can be swapped and compared by changing configuration only. Application code builds a `Prompt` that maps each class name to text phrases (`TextQuery`), reference images (`VisualQuery`) or both, calls one `OpenVocabularyClassifier`, and reads one `ClassificationResult` type. Which model runs is decided by a `ClassifierSettings`, normally loaded from a YAML [preset](src/open_vocabulary_classification/config/README.md) by `PresetCatalog`.
 
-The towers run on PyTorch, or on ONNX Runtime after `ClassifierSettings.export_onnx` (CLIP family and fixed-resolution SigLIP; not SigLIP 2 NaFlex), with the same classifier code and results.
+The towers run on PyTorch, on ONNX Runtime after `ClassifierSettings.export_onnx`, or on a Triton Inference Server after `ClassifierSettings.export_triton` (CLIP family and fixed-resolution SigLIP; not SigLIP 2 NaFlex), with the same classifier code and results.
 
 The classifier also returns the embeddings it scores, for text-to-image search or for classifying stored embeddings without running the image tower again. The `open-vocabulary-classify` [command](src/open_vocabulary_classification/cli/README.md) classifies files and directories.
 
@@ -18,6 +18,7 @@ The classifier also returns the embeddings it scores, for text-to-image search o
 ```bash
 pip install .
 pip install ".[onnx]"  # ONNX export and ONNX Runtime; use onnxruntime-gpu instead of onnxruntime for CUDA and TensorRT
+pip install ".[onnx,triton]"  # also the Triton Inference Server client
 ```
 
 ## Usage
@@ -63,7 +64,7 @@ Export the towers to ONNX once, then run them with ONNX Runtime; the export bake
 import dataclasses
 from pathlib import Path
 
-from open_vocabulary_classification import OnnxExecutionProvider, RuntimeKind
+from open_vocabulary_classification import OnnxExecutionProvider, Precision, RuntimeKind
 
 settings = PresetCatalog.load(ClassifierBackend.CLIP, "openai_vit_b16")
 settings.export_onnx(Path("exports/clip_b16"))
@@ -75,6 +76,24 @@ classifier = dataclasses.replace(
     weights_path="exports/clip_b16",
     runtime=RuntimeKind.ONNX,
     onnx_providers=(OnnxExecutionProvider.TENSORRT, OnnxExecutionProvider.CUDA, OnnxExecutionProvider.CPU),
+).build()
+```
+
+Or export them as a Triton model repository, serve it, and classify through the server; the export directory keeps the processor the client needs:
+
+```python
+from open_vocabulary_classification import TritonModelConfig, TritonProtocol
+
+settings.export_triton(
+    Path("exports/clip_b16_triton"), "clip_b16", TritonModelConfig(tensorrt_precision=Precision.FLOAT16)
+)
+# tritonserver --model-repository=exports/clip_b16_triton/model_repository
+classifier = dataclasses.replace(
+    settings,
+    weights_path="exports/clip_b16_triton",
+    runtime=RuntimeKind.TRITON,
+    triton_url="localhost:8001",
+    triton_protocol=TritonProtocol.GRPC,
 ).build()
 ```
 

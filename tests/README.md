@@ -24,3 +24,4 @@ Unit tests that run without downloading model weights. Tests marked `pretrained`
 | [test_configuration.py](./test_configuration.py) | Presets loaded by `PresetCatalog`, `from_mapping` defaults and validation, backend capabilities and settings validation. |
 | [test_package_import.py](./test_package_import.py) | Importing the package loads no backend library. |
 | [test_onnx_export.py](./test_onnx_export.py) | Towers exported to ONNX matching the PyTorch classifier, one tower per graph, the manifest, chosen ONNX Runtime providers, and rejected exports and settings. |
+| [test_triton_export.py](./test_triton_export.py) | The Triton model repository export, and classifiers and the command line on a fake server of that repository matching PyTorch over HTTP and gRPC; runtime mismatches and the Triton settings. |

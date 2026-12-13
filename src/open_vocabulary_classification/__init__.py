@@ -1,4 +1,12 @@
-from inference_engine import Device, OnnxExecutionProvider, Precision, RuntimeKind
+from inference_engine import (
+    Device,
+    OnnxExecutionProvider,
+    Precision,
+    RuntimeKind,
+    TritonInstanceKind,
+    TritonModelConfig,
+    TritonProtocol,
+)
 
 from .classifier import OpenVocabularyClassifier
 from .image_tiling import ImageTiling
@@ -61,6 +69,9 @@ __all__ = [
     "ScoreActivation",
     "TextQuery",
     "TextTemplates",
+    "TritonInstanceKind",
+    "TritonModelConfig",
+    "TritonProtocol",
     "VisualQuery",
     "VisualReference",
 ]

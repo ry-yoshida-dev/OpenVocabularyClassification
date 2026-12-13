@@ -2,7 +2,7 @@
 
 ## Overview
 
-Concrete `OpenVocabularyClassifier` implementations, one sub-package per `ClassifierBackend`; the checkpoint's `model_type` selects the architecture within a backend. Every classifier runs its image and text towers as `inference_engine.GraphRuntime` objects, so one classifier serves PyTorch and ONNX Runtime; an architecture loads the PyTorch towers of a checkpoint and creates the classifier on towers from either runtime. `ClassifierSettings.build()` imports only the sub-package of the requested backend, so importing `open_vocabulary_classification` does not load `transformers`.
+Concrete `OpenVocabularyClassifier` implementations, one sub-package per `ClassifierBackend`; the checkpoint's `model_type` selects the architecture within a backend. Every classifier runs its image and text towers as `inference_engine.GraphRuntime` objects, so one classifier serves PyTorch, ONNX Runtime and Triton; an architecture loads the PyTorch towers of a checkpoint and creates the classifier on towers from either runtime. `ClassifierSettings.build()` imports only the sub-package of the requested backend, so importing `open_vocabulary_classification` does not load `transformers`.
 
 ## Components
 

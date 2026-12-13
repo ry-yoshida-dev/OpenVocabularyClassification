@@ -2,7 +2,7 @@
 
 ## Overview
 
-Options composing `ClassifierSettings`, shared by every backend. The runtime, device and precision are `inference_engine.RuntimeKind`, `inference_engine.Device` and `inference_engine.Precision`, and the ONNX Runtime providers `inference_engine.OnnxExecutionProvider`.
+Options composing `ClassifierSettings`, shared by every backend. The runtime, device and precision are `inference_engine.RuntimeKind`, `inference_engine.Device` and `inference_engine.Precision`, and the ONNX Runtime providers and Triton protocol `inference_engine.OnnxExecutionProvider` and `inference_engine.TritonProtocol`.
 
 ## Components
 

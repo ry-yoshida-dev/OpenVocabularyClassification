@@ -24,4 +24,6 @@ open-vocabulary-classify shelf/ --preset siglip/v2_base_patch16_224 --classes "m
 open-vocabulary-classify images/ --weights exports/clip_b16 --backend clip --runtime onnx --classes cat dog
 open-vocabulary-classify images/ --weights exports/clip_b16 --backend clip --runtime onnx \
     --onnx-providers TensorrtExecutionProvider CUDAExecutionProvider CPUExecutionProvider --classes cat dog
+open-vocabulary-classify images/ --weights exports/clip_b16_triton --backend clip --runtime triton \
+    --triton-url localhost:8001 --triton-protocol grpc --classes cat dog
 ```

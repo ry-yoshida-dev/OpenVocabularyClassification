@@ -36,7 +36,8 @@ Homepage = "https://github.com/ry-yoshida-dev/OpenVocabularyClassification"
 
 [project.optional-dependencies]
 onnx = ["inference-engine[onnx] @ git+https://github.com/ry-yoshida-dev/InferenceEngine.git"]
-dev = ["open-vocabulary-classification[onnx]", "pytest>=8.0", "types-PyYAML", "mypy", "basedpyright", "ruff"]
+triton = ["inference-engine[triton] @ git+https://github.com/ry-yoshida-dev/InferenceEngine.git"]
+dev = ["open-vocabulary-classification[onnx,triton]", "pytest>=8.0", "types-PyYAML", "mypy", "basedpyright", "ruff"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

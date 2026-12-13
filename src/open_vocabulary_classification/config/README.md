@@ -33,6 +33,8 @@ classifier:
   device: auto
   precision: float32
   onnx_providers: []
+  triton_url: localhost:8000
+  triton_protocol: http
 ```
 
 ```python
