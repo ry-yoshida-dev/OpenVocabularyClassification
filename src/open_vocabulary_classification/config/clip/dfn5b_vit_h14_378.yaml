@@ -12,3 +12,4 @@ classifier:
   batch_size: 4
   device: auto
   precision: float32
+  onnx_providers: []

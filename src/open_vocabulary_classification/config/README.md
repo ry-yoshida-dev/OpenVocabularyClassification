@@ -32,6 +32,7 @@ classifier:
   batch_size: 32
   device: auto
   precision: float32
+  onnx_providers: []
 ```
 
 ```python

@@ -1,4 +1,4 @@
-from inference_engine import Device, Precision, RuntimeKind
+from inference_engine import Device, OnnxExecutionProvider, Precision, RuntimeKind
 
 from .classifier import OpenVocabularyClassifier
 from .image_tiling import ImageTiling
@@ -49,6 +49,7 @@ __all__ = [
     "ImageTiling",
     "Letterbox",
     "LogitAggregation",
+    "OnnxExecutionProvider",
     "OpenVocabularyClassifier",
     "Precision",
     "PresetCatalog",

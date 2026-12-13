@@ -63,11 +63,19 @@ Export the towers to ONNX once, then run them with ONNX Runtime; the export bake
 import dataclasses
 from pathlib import Path
 
-from open_vocabulary_classification import RuntimeKind
+from open_vocabulary_classification import OnnxExecutionProvider, RuntimeKind
 
 settings = PresetCatalog.load(ClassifierBackend.CLIP, "openai_vit_b16")
 settings.export_onnx(Path("exports/clip_b16"))
 classifier = dataclasses.replace(settings, weights_path="exports/clip_b16", runtime=RuntimeKind.ONNX).build()
+
+# TensorRT through ONNX Runtime, falling back to CUDA and the CPU
+classifier = dataclasses.replace(
+    settings,
+    weights_path="exports/clip_b16",
+    runtime=RuntimeKind.ONNX,
+    onnx_providers=(OnnxExecutionProvider.TENSORRT, OnnxExecutionProvider.CUDA, OnnxExecutionProvider.CPU),
+).build()
 ```
 
 From the command line:

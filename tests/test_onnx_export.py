@@ -13,6 +13,7 @@ from open_vocabulary_classification import (
     Device,
     ImageFit,
     ImagePooling,
+    OnnxExecutionProvider,
     OpenVocabularyClassifier,
     Precision,
     Prompt,
@@ -170,3 +171,32 @@ def test_directory_without_export_raises(checkpoint_directory: Path, tmp_path: P
     settings: ClassifierSettings = torch_settings(checkpoint_directory, "clip", ImagePooling.CLASS_TOKEN)
     with pytest.raises(FileNotFoundError, match="not an ONNX export"):
         onnx_settings(settings, tmp_path).build()
+
+
+def test_onnx_providers_choose_the_providers_over_the_device(
+    checkpoint_directory: Path, exports: dict[tuple[str, ImagePooling], Path]
+) -> None:
+    settings: ClassifierSettings = torch_settings(checkpoint_directory, "clip", ImagePooling.CLASS_TOKEN)
+    classifier: OpenVocabularyClassifier = dataclasses.replace(
+        onnx_settings(settings, exports["clip", ImagePooling.CLASS_TOKEN]),
+        device=Device.CUDA,
+        onnx_providers=(OnnxExecutionProvider.CPU,),
+    ).build()
+    np.testing.assert_allclose(
+        classifier.embed_texts(CLASS_NAMES), settings.build().embed_texts(CLASS_NAMES), atol=1e-5
+    )
+
+
+def test_settings_read_and_check_the_onnx_providers(checkpoint_directory: Path) -> None:
+    values: dict[str, object] = {
+        "backend": "clip",
+        "weights_path": str(checkpoint_directory / "clip"),
+        "image_pooling": "class_token",
+        "onnx_providers": ["CUDAExecutionProvider", "CPUExecutionProvider"],
+    }
+    settings: ClassifierSettings = ClassifierSettings.from_mapping(values)
+    assert settings.onnx_providers == (OnnxExecutionProvider.CUDA, OnnxExecutionProvider.CPU)
+    with pytest.raises(ValueError, match="repeat"):
+        dataclasses.replace(settings, onnx_providers=(OnnxExecutionProvider.CPU, OnnxExecutionProvider.CPU))
+    with pytest.raises(ValueError, match="not a valid"):
+        ClassifierSettings.from_mapping({**values, "onnx_providers": ["NpuExecutionProvider"]})

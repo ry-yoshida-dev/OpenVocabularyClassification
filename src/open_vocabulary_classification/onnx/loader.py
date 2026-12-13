@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import cast
 
-from inference_engine import OnnxGraphRuntime
+from inference_engine import GraphRuntime, OnnxGraphRuntime
 from transformers import AutoProcessor, ProcessorMixin
 
 from ..backends.architecture import DualEncoderArchitecture
@@ -25,8 +25,8 @@ class OnnxClassifierLoader:
         Parameters
         ----------
         settings : ClassifierSettings
-            Export directory as ``weights_path``, with the backend and pooling it was exported with, and the device
-            whose ONNX Runtime providers run the graphs.
+            Export directory as ``weights_path``, with the backend and pooling it was exported with; ``onnx_providers``
+            or else the providers of ``device`` run the graphs.
 
         Returns
         -------
@@ -57,10 +57,16 @@ class OnnxClassifierLoader:
         )
         towers: DualEncoderTowers = DualEncoderTowers(
             processor=processor,
-            image_encoder=OnnxGraphRuntime.on_device(directory / manifest.IMAGE_ENCODER_FILE, settings.device),
-            text_encoder=OnnxGraphRuntime.on_device(directory / manifest.TEXT_ENCODER_FILE, settings.device),
+            image_encoder=OnnxClassifierLoader._graph(settings, directory / manifest.IMAGE_ENCODER_FILE),
+            text_encoder=OnnxClassifierLoader._graph(settings, directory / manifest.TEXT_ENCODER_FILE),
             logit_scale=manifest.logit_scale,
             logit_bias=manifest.logit_bias,
             text_token_limit=manifest.text_token_limit,
         )
         return architecture.create(settings, towers)
+
+    @staticmethod
+    def _graph(settings: ClassifierSettings, path: Path) -> GraphRuntime:
+        if settings.onnx_providers:
+            return OnnxGraphRuntime(path, settings.onnx_providers)
+        return OnnxGraphRuntime.on_device(path, settings.device)

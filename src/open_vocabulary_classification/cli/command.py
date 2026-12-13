@@ -6,7 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import ClassVar, TextIO
 
-from inference_engine import Device, Precision, RuntimeKind
+from inference_engine import Device, OnnxExecutionProvider, Precision, RuntimeKind
 
 from ..classifier import OpenVocabularyClassifier
 from ..image_tiling import ImageTiling
@@ -25,14 +25,14 @@ class ClassifyCommand:
 
     Settings come from a packaged preset (``--preset clip/openai_vit_b16``), a YAML file in the preset format
     (``--config``) or a backend and weights (``--backend``, ``--weights``); ``--pooling``, ``--image-fit``,
-    ``--templates``, ``--aggregation`` (steps as ``unit:timing:method``, or ``none``), ``--batch-size``,
-    ``--runtime``, ``--device`` and ``--precision`` override them; ``--runtime onnx`` runs a directory written by
+    ``--templates``, ``--aggregation`` (steps as ``unit:timing:method``, or ``none``), ``--batch-size``, ``--runtime``,
+    ``--device``, ``--precision`` and ``--onnx-providers`` override them; ``--runtime onnx`` runs a directory written by
     ``ClassifierSettings.export_onnx``, given as ``--weights``. A class written as ``name:query,query`` (e.g.
     ``dog:dog,puppy``) is queried by each query and reported as ``name``; a query ``@path`` is a visual query whose
     references are the image file or the images of the directory at ``path`` (e.g. ``mug:@refs/mug``). A class given
-    more than once collects the queries of every argument. Images are read one mini-batch at a time, upright as
-    their EXIF orientation says; files that cannot be decoded are reported on the error stream and skipped. Invalid
-    arguments are reported before the model is loaded.
+    more than once collects the queries of every argument. Images are read one mini-batch at a time, upright as their
+    EXIF orientation says; files that cannot be decoded are reported on the error stream and skipped. Invalid arguments
+    are reported before the model is loaded.
 
     Installed as the ``open-vocabulary-classify`` script.
     """
@@ -189,6 +189,13 @@ class ClassifyCommand:
         )
         parser.add_argument("--device", type=Device, choices=list(Device))
         parser.add_argument("--precision", type=Precision, choices=list(Precision))
+        parser.add_argument(
+            "--onnx-providers",
+            nargs="+",
+            type=OnnxExecutionProvider,
+            choices=list(OnnxExecutionProvider),
+            help="ONNX Runtime providers in priority order, e.g. TensorrtExecutionProvider CUDAExecutionProvider",
+        )
         parser.add_argument("--tile-grid", type=int, help="also classify a grid of this many tiles per side")
         parser.add_argument("--tile-overlap", type=float, default=0.25, help="overlap ratio of neighboring tiles")
         parser.add_argument("--top-k", type=int, default=3, help="maximum number of classes printed per image")
@@ -233,6 +240,7 @@ class ClassifyCommand:
             runtime=base.runtime if namespace.runtime is None else namespace.runtime,
             device=base.device if namespace.device is None else namespace.device,
             precision=base.precision if namespace.precision is None else namespace.precision,
+            onnx_providers=base.onnx_providers if namespace.onnx_providers is None else tuple(namespace.onnx_providers),
         )
 
     @classmethod

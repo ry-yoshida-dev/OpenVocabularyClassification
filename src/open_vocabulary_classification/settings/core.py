@@ -3,7 +3,7 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from inference_engine import Device, Precision, RuntimeKind
+from inference_engine import Device, OnnxExecutionProvider, Precision, RuntimeKind
 
 from ..options import AggregationStep, ClassifierBackend, ImageFit, ImagePooling, PromptAggregation
 from ..prompt import TextTemplates
@@ -47,12 +47,16 @@ class ClassifierSettings:
     precision : Precision
         Floating-point type of the model weights; ``float16`` needs a GPU, and exported ONNX graphs run in
         ``float32`` only. Embeddings and logits are always returned in float64, whatever the precision of the model.
+    onnx_providers : tuple[OnnxExecutionProvider, ...]
+        ONNX Runtime providers in priority order for ``runtime`` ``ONNX``, e.g. TensorRT, CUDA and CPU; empty takes
+        the providers of ``device``. Ignored by the other runtimes.
 
     Raises
     ------
     ValueError
         If ``weights_path`` is blank, ``batch_size`` is not positive, the backend does not offer ``image_pooling``,
-        a text template is invalid, or ``runtime`` is ``ONNX`` with a precision other than ``float32``.
+        a text template is invalid, ``runtime`` is ``ONNX`` with a precision other than ``float32``, or
+        ``onnx_providers`` repeats a provider.
     """
 
     backend: ClassifierBackend
@@ -65,6 +69,7 @@ class ClassifierSettings:
     batch_size: int = 8
     device: Device = Device.AUTO
     precision: Precision = Precision.FLOAT32
+    onnx_providers: tuple[OnnxExecutionProvider, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.weights_path.strip():
@@ -79,6 +84,8 @@ class ClassifierSettings:
         TextTemplates(self.text_templates)
         if self.runtime is RuntimeKind.ONNX and self.precision is not Precision.FLOAT32:
             raise ValueError(f"exported ONNX graphs run in float32 only. got {self.precision}")
+        if len(set(self.onnx_providers)) != len(self.onnx_providers):
+            raise ValueError(f"onnx_providers must not repeat a provider. got {list(self.onnx_providers)}")
 
     @classmethod
     def from_mapping(cls, values: Mapping[str, object]) -> "ClassifierSettings":
@@ -129,6 +136,9 @@ class ClassifierSettings:
             batch_size=config_values.integer("batch_size", required.batch_size),
             device=config_values.member("device", Device, required.device),
             precision=config_values.member("precision", Precision, required.precision),
+            onnx_providers=tuple(
+                OnnxExecutionProvider(name) for name in config_values.texts("onnx_providers", required.onnx_providers)
+            ),
         )
 
     def build(self) -> "OpenVocabularyClassifier":
