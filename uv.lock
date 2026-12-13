@@ -9,7 +9,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-06T02:36:46.909994Z"
+exclude-newer = "2026-12-06T08:08:19.511169Z"
 exclude-newer-span = "P7D"
 
 [[package]]
@@ -915,7 +915,7 @@ wheels = [
 [[package]]
 name = "inference-engine"
 version = "0.0.1"
-source = { git = "https://github.com/ry-yoshida-dev/InferenceEngine.git#a098c63e2deb51e52f7f4156e56b78e1c97431be" }
+source = { git = "https://github.com/ry-yoshida-dev/InferenceEngine.git#99eb33180d9157ce72acc0853ade9ed4d1216211" }
 dependencies = [
     { name = "numpy" },
     { name = "torch" },
