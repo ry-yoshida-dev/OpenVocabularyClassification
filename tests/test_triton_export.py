@@ -2,14 +2,11 @@ import dataclasses
 import io
 import json
 import sys
-from collections.abc import Sequence
 from pathlib import Path
-from types import SimpleNamespace
-from typing import ClassVar
 
 import numpy as np
-import onnx
 import pytest
+from inference_engine.testing import InProcessTritonServer
 from PIL import Image
 
 from open_vocabulary_classification import (
@@ -18,7 +15,6 @@ from open_vocabulary_classification import (
     Device,
     ImageFit,
     ImagePooling,
-    OnnxExecutionProvider,
     OpenVocabularyClassifier,
     Precision,
     Prompt,
@@ -39,89 +35,11 @@ CLASS_NAMES: tuple[str, ...] = ("cat", "dog", "a cat")
 URL: str = "triton.test:8001"
 
 
-class FakeInferInput:
-    def __init__(self, name: str, shape: list[int], datatype: str) -> None:
-        self.name: str = name
-        self.shape: list[int] = shape
-        self.datatype: str = datatype
-        self.data: np.ndarray | None = None
-
-    def set_data_from_numpy(self, input_tensor: np.ndarray) -> "FakeInferInput":
-        self.data = input_tensor
-        return self
-
-
-class FakeInferResult:
-    def __init__(self, outputs: dict[str, np.ndarray]) -> None:
-        self.outputs: dict[str, np.ndarray] = outputs
-
-    def as_numpy(self, name: str) -> np.ndarray | None:
-        return self.outputs.get(name)
-
-
-class FakeTritonServer:
-    """Serves the models of a repository in-process with ONNX Runtime, the way Triton answers ``tritonclient``."""
-
-    DATATYPES: ClassVar[dict[int, str]] = {onnx.TensorProto.FLOAT: "FP32", onnx.TensorProto.INT64: "INT64"}
-
-    def __init__(self, repository: Path, protocol: TritonProtocol) -> None:
-        self.repository: Path = repository
-        self.protocol: TritonProtocol = protocol
-        self.requests: list[str] = []
-
-    def graph_path(self, model_name: str) -> Path:
-        return self.repository / model_name / "1" / "model.onnx"
-
-    def is_model_ready(self, model_name: str, model_version: str) -> bool:
-        return model_version == "" and self.graph_path(model_name).is_file()
-
-    def get_model_metadata(self, model_name: str, model_version: str, **options: bool) -> object:
-        assert options == ({"as_json": True} if self.protocol is TritonProtocol.GRPC else {})
-        graph: onnx.ModelProto = onnx.load(str(self.graph_path(model_name)), load_external_data=False)
-        return {
-            "name": model_name,
-            "inputs": [
-                {"name": tensor.name, "datatype": self.DATATYPES[tensor.type.tensor_type.elem_type]}
-                for tensor in graph.graph.input
-            ],
-            "outputs": [
-                {"name": tensor.name, "datatype": self.DATATYPES[tensor.type.tensor_type.elem_type]}
-                for tensor in graph.graph.output
-            ],
-        }
-
-    def infer(
-        self, model_name: str, inputs: Sequence[FakeInferInput], model_version: str, outputs: Sequence[object]
-    ) -> FakeInferResult:
-        from inference_engine import OnnxGraphRuntime
-
-        self.requests.append(model_name)
-        feed: dict[str, np.ndarray] = {}
-        for request in inputs:
-            assert request.data is not None
-            assert list(request.data.shape) == request.shape
-            feed[request.name] = request.data
-        graph: OnnxGraphRuntime = OnnxGraphRuntime(self.graph_path(model_name), (OnnxExecutionProvider.CPU,))
-        computed: dict[str, np.ndarray] = graph.run(feed)
-        return FakeInferResult({str(name): computed[str(name)] for name in outputs})
-
-
-def serve(monkeypatch: pytest.MonkeyPatch, export_directory: Path, protocol: TritonProtocol) -> FakeTritonServer:
-    server: FakeTritonServer = FakeTritonServer(
-        export_directory / OnnxExportManifest.TRITON_REPOSITORY_DIRECTORY, protocol
+def serve(monkeypatch: pytest.MonkeyPatch, export_directory: Path, protocol: TritonProtocol) -> InProcessTritonServer:
+    server: InProcessTritonServer = InProcessTritonServer(
+        export_directory / OnnxExportManifest.TRITON_REPOSITORY_DIRECTORY, protocol, URL
     )
-
-    def connect(url: str) -> FakeTritonServer:
-        assert url == URL
-        return server
-
-    def request_output(name: str) -> str:
-        return name
-
-    module: SimpleNamespace = SimpleNamespace(
-        InferenceServerClient=connect, InferInput=FakeInferInput, InferRequestedOutput=request_output
-    )
-    monkeypatch.setitem(sys.modules, protocol.client_module, module)
+    monkeypatch.setitem(sys.modules, protocol.client_module, server.client_module())
     return server
 
 
@@ -175,7 +93,7 @@ def test_export_writes_a_model_repository_and_the_client_files(triton_export: Pa
 def test_triton_classifier_matches_the_pytorch_classifier(
     monkeypatch: pytest.MonkeyPatch, checkpoint_directory: Path, triton_export: Path, protocol: TritonProtocol
 ) -> None:
-    server: FakeTritonServer = serve(monkeypatch, triton_export, protocol)
+    server: InProcessTritonServer = serve(monkeypatch, triton_export, protocol)
     settings: ClassifierSettings = torch_settings(checkpoint_directory)
     expected: OpenVocabularyClassifier = settings.build()
     classifier: OpenVocabularyClassifier = triton_settings(settings, triton_export, protocol).build()
