@@ -1,3 +1,4 @@
+from collections.abc import Callable
 from typing import cast
 
 import numpy as np
@@ -59,8 +60,8 @@ type DualEncoderModel = CLIPModel | SiglipModel | Siglip2Model
 
 
 def load_reference_model(weights_path: str) -> tuple[DualEncoderModel, ProcessorMixin]:
-    model: object = AutoModel.from_pretrained(weights_path)
-    processor: object = AutoProcessor.from_pretrained(weights_path)
+    model: object = cast(object, AutoModel.from_pretrained(weights_path))
+    processor: object = cast(object, AutoProcessor.from_pretrained(weights_path))
     assert isinstance(model, CLIPModel | SiglipModel | Siglip2Model)
     assert isinstance(processor, ProcessorMixin)
     return model, processor
@@ -69,7 +70,9 @@ def load_reference_model(weights_path: str) -> tuple[DualEncoderModel, Processor
 def reference_logits(weights_path: str) -> FloatArray:
     model, processor = load_reference_model(weights_path)
     padding: str = "max_length" if CHECKPOINTS[weights_path] is ClassifierBackend.SIGLIP else "longest"
-    inputs: BatchEncoding = processor(text=list(CLASS_NAMES), images=IMAGES, padding=padding, return_tensors="pt")
+    inputs: BatchEncoding = cast(Callable[..., BatchEncoding], processor)(
+        text=list(CLASS_NAMES), images=IMAGES, padding=padding, return_tensors="pt"
+    )
     with torch.inference_mode():
         logits: torch.Tensor = cast(torch.Tensor, model(**inputs).logits_per_image)
     return logits.float().numpy().astype(np.float64)
@@ -78,7 +81,8 @@ def reference_logits(weights_path: str) -> FloatArray:
 def reference_image_embeddings(weights_path: str) -> FloatArray:
     model, processor = load_reference_model(weights_path)
     with torch.inference_mode():
-        features: object = model.get_image_features(**processor(images=IMAGES, return_tensors="pt"))
+        pixels: BatchEncoding = cast(Callable[..., BatchEncoding], processor)(images=IMAGES, return_tensors="pt")
+        features: object = cast(object, model.get_image_features(**pixels))
     assert isinstance(features, BaseModelOutputWithPooling)
     assert features.pooler_output is not None
     return torch.nn.functional.normalize(features.pooler_output.float(), dim=-1).numpy().astype(np.float64)

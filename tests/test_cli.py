@@ -1,6 +1,7 @@
 import io
 import json
 from pathlib import Path
+from typing import cast
 
 import numpy as np
 import pytest
@@ -123,7 +124,7 @@ def test_json_lines_output(checkpoint_directory: Path, image_directory: Path) ->
     assert [Path(str(line["image"])).name for line in lines] == ["a.jpg", "b.png"]
     classifications: object = lines[0]["classifications"]
     assert isinstance(classifications, list)
-    assert len(classifications) == 1
+    assert len(cast(list[object], classifications)) == 1
 
 
 def test_aggregation_steps(checkpoint_directory: Path, image_directory: Path) -> None:
@@ -226,8 +227,7 @@ def test_visual_queries_from_the_command_line(checkpoint_directory: Path, image_
             "2",
         ]
     )
-    records: object = json.loads(output)["classifications"]
-    assert isinstance(records, list)
+    records: list[dict[str, object]] = json.loads(output)["classifications"]
     assert {record["matched_query_kind"] for record in records} == {"text", "visual"}
 
 
@@ -286,16 +286,10 @@ def test_invalid_arguments_are_reported_before_loading(
 
 
 def classifications_of(output: str) -> list[list[tuple[str, float]]]:
-    lines: list[dict[str, object]] = [json.loads(line) for line in output.splitlines()]
+    lines: list[dict[str, list[dict[str, object]]]] = [json.loads(line) for line in output.splitlines()]
     images: list[list[tuple[str, float]]] = []
     for line in lines:
-        classifications: object = line["classifications"]
-        assert isinstance(classifications, list)
-        entries: list[tuple[str, float]] = []
-        for classification in classifications:
-            assert isinstance(classification, dict)
-            entries.append((str(classification["class_name"]), float(classification["score"])))
-        images.append(entries)
+        images.append([(str(entry["class_name"]), float(str(entry["score"]))) for entry in line["classifications"]])
     return images
 
 

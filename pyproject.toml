@@ -64,7 +64,7 @@ module = ["conftest", "test_backends", "test_pretrained"]
 disallow_untyped_calls = false
 
 [tool.pyright]
-include = ["src"]
+include = ["src", "tests", "examples"]
 typeCheckingMode = "strict"
 reportUnknownMemberType = false
 reportMissingTypeStubs = false

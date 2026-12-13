@@ -116,7 +116,7 @@ def test_unused_references_are_released() -> None:
     store.embed(layout_of(Prompt({"my mug": (VisualQuery((build_reference(5, 5),)),)})))
     embedder.embedded_references.clear()
     gc.collect()
-    assert len(store._references.entries) == 0
+    assert len(store._references.entries) == 0  # pyright: ignore[reportPrivateUsage]
 
 
 def test_text_and_visual_queries_keep_query_order() -> None:

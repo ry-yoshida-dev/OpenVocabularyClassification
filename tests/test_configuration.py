@@ -1,5 +1,6 @@
 from dataclasses import fields
 from pathlib import Path
+from typing import cast
 
 import pytest
 import yaml
@@ -35,9 +36,9 @@ def test_every_backend_has_presets() -> None:
 def test_preset_loads_every_field(path: Path) -> None:
     document: object = yaml.safe_load(path.read_text(encoding="utf-8"))
     assert isinstance(document, dict)
-    section: object = document["classifier"]
+    section: object = cast(dict[str, object], document)["classifier"]
     assert isinstance(section, dict)
-    assert set(section) == {field.name for field in fields(ClassifierSettings)}
+    assert set(cast(dict[str, object], section)) == {field.name for field in fields(ClassifierSettings)}
     settings: ClassifierSettings = PresetCatalog.load(ClassifierBackend(path.parent.name), path.stem)
     assert settings.backend.value == path.parent.name
     assert settings.image_pooling is settings.backend.trained_image_pooling

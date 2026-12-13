@@ -80,8 +80,8 @@ def build_classifier(
 
 
 def load_reference_model(checkpoint_directory: Path, name: str) -> tuple[DualEncoderModel, ProcessorMixin]:
-    model: object = AutoModel.from_pretrained(checkpoint_directory / name)
-    processor: object = AutoProcessor.from_pretrained(checkpoint_directory / name)
+    model: object = cast(object, AutoModel.from_pretrained(checkpoint_directory / name))
+    processor: object = cast(object, AutoProcessor.from_pretrained(checkpoint_directory / name))
     assert isinstance(model, CLIPModel | MetaClip2Model | SiglipModel | Siglip2Model)
     assert isinstance(processor, ProcessorMixin)
     return model, processor
@@ -130,7 +130,9 @@ def test_checkpoint_of_another_family_is_rejected(checkpoint_directory: Path) ->
 def test_native_pooling_matches_the_model_image_features(checkpoint_directory: Path, name: str) -> None:
     model, processor = load_reference_model(checkpoint_directory, name)
     with torch.inference_mode():
-        expected: FloatArray = normalized(pooled_output(model.get_image_features(**preprocess(processor))))
+        expected: FloatArray = normalized(
+            pooled_output(cast(object, model.get_image_features(**preprocess(processor))))
+        )
     embeddings: FloatArray = build_classifier(checkpoint_directory, name).embed_images(IMAGES)
     np.testing.assert_allclose(embeddings, expected, atol=1e-5)
     np.testing.assert_allclose(np.linalg.norm(embeddings, axis=1), 1.0, atol=1e-6)
@@ -250,7 +252,7 @@ def test_embed_texts_matches_the_model_text_features(checkpoint_directory: Path,
         )
         if BACKENDS[name] is ClassifierBackend.SIGLIP:
             tokens.pop("attention_mask", None)
-        expected: FloatArray = normalized(pooled_output(model.get_text_features(**tokens)))
+        expected: FloatArray = normalized(pooled_output(cast(object, model.get_text_features(**tokens))))
     classifier: OpenVocabularyClassifier = build_classifier(checkpoint_directory, name)
     np.testing.assert_allclose(classifier.embed_texts(CLASS_NAMES), expected, atol=1e-5)
     np.testing.assert_allclose(classifier.embed_prompt(Prompt.from_class_names(CLASS_NAMES)), expected, atol=1e-5)
