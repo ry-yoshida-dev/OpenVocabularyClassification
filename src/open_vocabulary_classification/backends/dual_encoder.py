@@ -5,6 +5,7 @@ from typing import ClassVar, cast
 
 import numpy as np
 import torch
+from inference_engine import TorchRuntime
 from PIL import Image
 from transformers import BatchEncoding, PreTrainedModel, ProcessorMixin
 
@@ -12,7 +13,6 @@ from ..array_types import FloatArray
 from ..cache import QueryEmbeddingStore
 from ..classifier import OpenVocabularyClassifier
 from ..prompt import EmbeddingLayout, TextTemplates, VisualReference
-from ..runtime import TorchRuntime
 from ..settings import ClassifierSettings
 
 
@@ -41,7 +41,7 @@ class DualEncoderClassifier[ModelT: PreTrainedModel, ProcessorT: ProcessorMixin]
             Checkpoint, pooling, text templates, batching and device.
         """
         super().__init__(settings)
-        self._runtime: TorchRuntime = TorchRuntime(settings)
+        self._runtime: TorchRuntime = TorchRuntime(settings.device, settings.precision)
         self._processor: ProcessorT = self._load_processor(settings.weights_path)
         self._model: ModelT = self._load_model(settings.weights_path)
         with torch.inference_mode():

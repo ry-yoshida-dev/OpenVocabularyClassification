@@ -6,9 +6,11 @@ from dataclasses import replace
 from pathlib import Path
 from typing import ClassVar, TextIO
 
+from inference_engine import Device, Precision
+
 from ..classifier import OpenVocabularyClassifier
 from ..image_tiling import ImageTiling
-from ..options import AggregationStep, ClassifierBackend, Device, ImageFit, ImagePooling, Precision, PromptAggregation
+from ..options import AggregationStep, ClassifierBackend, ImageFit, ImagePooling, PromptAggregation
 from ..prompt import Prompt, PromptQuery, TextQuery, VisualQuery, VisualReference
 from ..result import Classification, ClassificationRecord
 from ..settings import ClassifierSettings, PresetCatalog

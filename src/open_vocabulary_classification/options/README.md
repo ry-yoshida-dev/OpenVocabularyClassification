@@ -2,7 +2,7 @@
 
 ## Overview
 
-Options composing `ClassifierSettings`, shared by every backend.
+Options composing `ClassifierSettings`, shared by every backend. The device and precision are `inference_engine.Device` and `inference_engine.Precision`.
 
 ## Components
 
@@ -17,8 +17,6 @@ Options composing `ClassifierSettings`, shared by every backend.
 | [aggregation_timing.py](./aggregation_timing.py) | `AggregationTiming`: `embedding` or `similarity`. |
 | [aggregation_method.py](./aggregation_method.py) | `AggregationMethod`: `mean`, `max`, `median`, `min` or `logsumexp`. |
 | [score_activation.py](./score_activation.py) | `ScoreActivation`: softmax over classes (CLIP) or independent sigmoids (SigLIP). |
-| [device.py](./device.py) | `Device`: `auto`, `cpu`, `cuda` or `mps`. |
-| [precision.py](./precision.py) | `Precision`: `float32`, `float16` or `bfloat16`. |
 
 ## Examples
 
@@ -30,6 +28,4 @@ ImagePooling.PATCH_MEAN
 ImageFit.LETTERBOX
 PromptAggregation()  # templates averaged at embedding, then the best prompt at similarity
 AggregationStep(AggregationUnit.TEMPLATE_AND_PROMPT, AggregationTiming.SIMILARITY, AggregationMethod.LOGSUMEXP)
-Device.CUDA
-Precision.BFLOAT16
 ```

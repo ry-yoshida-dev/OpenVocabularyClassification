@@ -24,6 +24,7 @@ dependencies = [
     "sentencepiece",
     "protobuf",
     "pyyaml",
+    "inference-engine @ git+https://github.com/ry-yoshida-dev/InferenceEngine.git",
 ]
 
 [project.scripts]

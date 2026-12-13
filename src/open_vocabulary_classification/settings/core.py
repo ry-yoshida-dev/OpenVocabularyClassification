@@ -2,7 +2,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, fields
 from typing import TYPE_CHECKING
 
-from ..options import AggregationStep, ClassifierBackend, Device, ImageFit, ImagePooling, Precision, PromptAggregation
+from inference_engine import Device, Precision
+
+from ..options import AggregationStep, ClassifierBackend, ImageFit, ImagePooling, PromptAggregation
 from ..prompt import TextTemplates
 from .config_values import ConfigValues
 
@@ -39,7 +41,8 @@ class ClassifierSettings:
     device : Device
         Device to run on.
     precision : Precision
-        Floating-point type of the model weights; ``float16`` needs a GPU.
+        Floating-point type of the model weights; ``float16`` needs a GPU. Embeddings and logits are always returned
+        in float64, whatever the precision of the model.
 
     Raises
     ------

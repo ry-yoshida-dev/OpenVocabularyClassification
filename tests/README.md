@@ -22,5 +22,4 @@ Unit tests that run without downloading model weights. Tests marked `pretrained`
 | [test_prompt.py](./test_prompt.py) | Prompts with text, visual and mixed queries: validation, kinds and query-to-class mapping. |
 | [test_text_templates.py](./test_text_templates.py) | Template filling and placeholder validation. |
 | [test_configuration.py](./test_configuration.py) | Presets loaded by `PresetCatalog`, `from_mapping` defaults and validation, backend capabilities and settings validation. |
-| [test_torch_runtime.py](./test_torch_runtime.py) | `TorchRuntime` device resolution, precision, dtype and input transfer. |
 | [test_package_import.py](./test_package_import.py) | Importing the package loads no backend library. |

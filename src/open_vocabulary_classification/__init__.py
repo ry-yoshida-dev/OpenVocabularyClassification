@@ -1,3 +1,5 @@
+from inference_engine import Device, Precision
+
 from .classifier import OpenVocabularyClassifier
 from .image_tiling import ImageTiling
 from .letterbox import Letterbox
@@ -7,10 +9,8 @@ from .options import (
     AggregationTiming,
     AggregationUnit,
     ClassifierBackend,
-    Device,
     ImageFit,
     ImagePooling,
-    Precision,
     PromptAggregation,
     ScoreActivation,
 )
