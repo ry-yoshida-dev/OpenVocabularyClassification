@@ -62,12 +62,8 @@ class OnnxClassifierLoader:
         )
         towers: DualEncoderTowers = DualEncoderTowers(
             processor=processor,
-            image_encoder=settings.graph_options.open(
-                settings.runtime, settings.device, directory, manifest.image_encoder
-            ),
-            text_encoder=settings.graph_options.open(
-                settings.runtime, settings.device, directory, manifest.text_encoder
-            ),
+            image_encoder=settings.open_graph(directory, manifest.image_encoder),
+            text_encoder=settings.open_graph(directory, manifest.text_encoder),
             logit_scale=manifest.logit_scale,
             logit_bias=manifest.logit_bias,
             text_token_limit=manifest.text_token_limit,

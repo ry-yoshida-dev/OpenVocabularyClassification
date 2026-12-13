@@ -3,7 +3,7 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from inference_engine import Device, ExportedGraphOptions, OnnxExecutionProvider, Precision, RuntimeKind, TritonProtocol
+from inference_engine import Device, OnnxExecutionProvider, Precision, RuntimeKind, RuntimeSettings, TritonProtocol
 
 from ..options import AggregationStep, ClassifierBackend, ImageFit, ImagePooling, PromptAggregation
 from ..prompt import TextTemplates
@@ -16,12 +16,14 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True, kw_only=True)
-class ClassifierSettings:
+class ClassifierSettings(RuntimeSettings):
     """
     Everything needed to load and run a classifier, identical for every backend.
 
     The fields map one-to-one onto the ``classifier`` section of the YAML presets in this package (enums written by
-    value), read by ``from_mapping`` or ``PresetCatalog``.
+    value), read by ``from_mapping`` or ``PresetCatalog``. ``device``, ``precision``, ``runtime``,
+    ``onnx_providers``, ``triton_url`` and ``triton_protocol`` are the fields of ``RuntimeSettings``, ``runtime``
+    running the towers; embeddings and logits are always returned in float64, whatever the precision of the model.
 
     Attributes
     ----------
@@ -30,9 +32,6 @@ class ClassifierSettings:
     weights_path : str
         Hugging Face Hub model id or local checkpoint directory; with ``runtime`` ``ONNX``, a directory written by
         ``export_onnx``, and with ``TRITON``, one written by ``export_triton``.
-    runtime : RuntimeKind
-        Framework running the towers: ``PYTORCH`` loads the checkpoint, ``ONNX`` the exported graphs in ONNX Runtime,
-        ``TRITON`` calls the exported graphs served by a Triton Inference Server.
     image_pooling : ImagePooling
         How the vision tokens are pooled into the image embedding; one of ``backend.supported_image_poolings``.
     image_fit : ImageFit
@@ -45,41 +44,21 @@ class ClassifierSettings:
         takes its best prompt.
     batch_size : int
         Number of images per forward pass.
-    device : Device
-        Device to run on.
-    precision : Precision
-        Floating-point type of the model weights; ``float16`` needs a GPU, and exported ONNX graphs run in
-        ``float32`` only. Embeddings and logits are always returned in float64, whatever the precision of the model.
-    onnx_providers : tuple[OnnxExecutionProvider, ...]
-        ONNX Runtime providers in priority order for ``runtime`` ``ONNX``, e.g. TensorRT, CUDA and CPU; empty takes
-        the providers of ``device``. Ignored by the other runtimes.
-    triton_url : str
-        ``host:port`` of the Triton server for ``runtime`` ``TRITON``, by default port 8000 for HTTP and 8001 for
-        gRPC. Ignored by the other runtimes.
-    triton_protocol : TritonProtocol
-        Protocol to talk to the Triton server. Ignored by the other runtimes.
 
     Raises
     ------
     ValueError
-        If ``weights_path`` or ``triton_url`` is blank, ``batch_size`` is not positive, the backend does not offer
-        ``image_pooling``, a text template is invalid, ``runtime`` is ``ONNX`` or ``TRITON`` with a precision other
-        than ``float32``, or ``onnx_providers`` repeats a provider.
+        If ``weights_path`` is blank, ``batch_size`` is not positive, the backend does not offer ``image_pooling``,
+        a text template is invalid, or a field of ``RuntimeSettings`` is invalid.
     """
 
     backend: ClassifierBackend
     weights_path: str
     image_pooling: ImagePooling
-    runtime: RuntimeKind = RuntimeKind.PYTORCH
     image_fit: ImageFit = ImageFit.LETTERBOX
     text_templates: tuple[str, ...] = ("{}",)
     aggregation: PromptAggregation = field(default_factory=PromptAggregation)
     batch_size: int = 8
-    device: Device = Device.AUTO
-    precision: Precision = Precision.FLOAT32
-    onnx_providers: tuple[OnnxExecutionProvider, ...] = ()
-    triton_url: str = "localhost:8000"
-    triton_protocol: TritonProtocol = TritonProtocol.HTTP
 
     def __post_init__(self) -> None:
         if not self.weights_path.strip():
@@ -92,28 +71,7 @@ class ClassifierSettings:
                 + f"supported: {sorted(pooling.value for pooling in self.backend.supported_image_poolings)}"
             )
         TextTemplates(self.text_templates)
-        if self.runtime in {RuntimeKind.ONNX, RuntimeKind.TRITON} and self.precision is not Precision.FLOAT32:
-            raise ValueError(f"exported ONNX graphs run in float32 only. got {self.precision}")
-        _ = self.graph_options
-
-    @property
-    def graph_options(self) -> ExportedGraphOptions:
-        """
-        How exported towers run: ``onnx_providers``, ``triton_url`` and ``triton_protocol``.
-
-        Returns
-        -------
-        ExportedGraphOptions
-            Options opening the graphs of an export directory.
-
-        Raises
-        ------
-        ValueError
-            If ``onnx_providers`` repeats a provider or ``triton_url`` is blank.
-        """
-        return ExportedGraphOptions(
-            onnx_providers=self.onnx_providers, triton_url=self.triton_url, triton_protocol=self.triton_protocol
-        )
+        super().__post_init__()
 
     @classmethod
     def from_mapping(cls, values: Mapping[str, object]) -> "ClassifierSettings":
