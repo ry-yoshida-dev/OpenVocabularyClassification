@@ -194,7 +194,7 @@ def test_export_takes_a_prefix_and_serving_options(checkpoint_directory: Path, t
         tmp_path, "classifier", TritonModelConfig(max_batch_size=8, tensorrt_precision=Precision.FLOAT16)
     )
     manifest: OnnxExportManifest = OnnxExportManifest.read(tmp_path)
-    assert manifest.image_encoder == "classifier" + ClassifierOnnxExporter.IMAGE_MODEL_SUFFIX
+    assert manifest.image_encoder == "classifier_" + ClassifierOnnxExporter.IMAGE_ENCODER_ROLE
     config: str = (
         tmp_path / OnnxExportManifest.TRITON_REPOSITORY_DIRECTORY / manifest.image_encoder / "config.pbtxt"
     ).read_text(encoding="utf-8")

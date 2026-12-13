@@ -1,12 +1,6 @@
 from pathlib import Path
 from typing import cast
 
-from inference_engine import (
-    GraphRuntime,
-    OnnxGraphRuntime,
-    RuntimeKind,
-    TritonGraphRuntime,
-)
 from transformers import AutoProcessor, ProcessorMixin
 
 from ..backends.architecture import DualEncoderArchitecture
@@ -68,18 +62,14 @@ class OnnxClassifierLoader:
         )
         towers: DualEncoderTowers = DualEncoderTowers(
             processor=processor,
-            image_encoder=OnnxClassifierLoader._graph(settings, directory, manifest.image_encoder),
-            text_encoder=OnnxClassifierLoader._graph(settings, directory, manifest.text_encoder),
+            image_encoder=settings.graph_options.open(
+                settings.runtime, settings.device, directory, manifest.image_encoder
+            ),
+            text_encoder=settings.graph_options.open(
+                settings.runtime, settings.device, directory, manifest.text_encoder
+            ),
             logit_scale=manifest.logit_scale,
             logit_bias=manifest.logit_bias,
             text_token_limit=manifest.text_token_limit,
         )
         return architecture.create(settings, towers)
-
-    @staticmethod
-    def _graph(settings: ClassifierSettings, directory: Path, name: str) -> GraphRuntime:
-        if settings.runtime is RuntimeKind.TRITON:
-            return TritonGraphRuntime(settings.triton_url, name, settings.triton_protocol)
-        if settings.onnx_providers:
-            return OnnxGraphRuntime(directory / name, settings.onnx_providers)
-        return OnnxGraphRuntime.on_device(directory / name, settings.device)

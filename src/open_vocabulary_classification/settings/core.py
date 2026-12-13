@@ -3,7 +3,7 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from inference_engine import Device, OnnxExecutionProvider, Precision, RuntimeKind, TritonProtocol
+from inference_engine import Device, ExportedGraphOptions, OnnxExecutionProvider, Precision, RuntimeKind, TritonProtocol
 
 from ..options import AggregationStep, ClassifierBackend, ImageFit, ImagePooling, PromptAggregation
 from ..prompt import TextTemplates
@@ -94,10 +94,26 @@ class ClassifierSettings:
         TextTemplates(self.text_templates)
         if self.runtime in {RuntimeKind.ONNX, RuntimeKind.TRITON} and self.precision is not Precision.FLOAT32:
             raise ValueError(f"exported ONNX graphs run in float32 only. got {self.precision}")
-        if len(set(self.onnx_providers)) != len(self.onnx_providers):
-            raise ValueError(f"onnx_providers must not repeat a provider. got {list(self.onnx_providers)}")
-        if not self.triton_url.strip():
-            raise ValueError("triton_url must not be blank.")
+        _ = self.graph_options
+
+    @property
+    def graph_options(self) -> ExportedGraphOptions:
+        """
+        How exported towers run: ``onnx_providers``, ``triton_url`` and ``triton_protocol``.
+
+        Returns
+        -------
+        ExportedGraphOptions
+            Options opening the graphs of an export directory.
+
+        Raises
+        ------
+        ValueError
+            If ``onnx_providers`` repeats a provider or ``triton_url`` is blank.
+        """
+        return ExportedGraphOptions(
+            onnx_providers=self.onnx_providers, triton_url=self.triton_url, triton_protocol=self.triton_protocol
+        )
 
     @classmethod
     def from_mapping(cls, values: Mapping[str, object]) -> "ClassifierSettings":

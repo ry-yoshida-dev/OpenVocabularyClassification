@@ -4,7 +4,16 @@ from pathlib import Path
 from typing import ClassVar
 
 import torch
-from inference_engine import OnnxExporter, RuntimeKind, TritonModelConfig, TritonModelRepository
+from inference_engine import (
+    GraphDestination,
+    GraphExportTarget,
+    OnnxExporter,
+    OnnxFileTarget,
+    RuntimeKind,
+    TritonModelConfig,
+    TritonModelRepository,
+    TritonRepositoryTarget,
+)
 from PIL import Image
 from transformers import BatchEncoding, BatchFeature
 
@@ -38,8 +47,8 @@ class ClassifierOnnxExporter:
 
     exporter: OnnxExporter = field(default_factory=OnnxExporter)
 
-    IMAGE_MODEL_SUFFIX: ClassVar[str] = "_image_encoder"
-    TEXT_MODEL_SUFFIX: ClassVar[str] = "_text_encoder"
+    IMAGE_ENCODER_ROLE: ClassVar[str] = "image_encoder"
+    TEXT_ENCODER_ROLE: ClassVar[str] = "text_encoder"
 
     def export(self, settings: ClassifierSettings, directory: Path) -> OnnxExportManifest:
         """
@@ -63,16 +72,7 @@ class ClassifierOnnxExporter:
             If ``settings.runtime`` is not ``PYTORCH`` or the architecture cannot be exported.
         """
         architecture: DualEncoderArchitecture = self._architecture(settings)
-        image_file: str = OnnxExportManifest.IMAGE_ENCODER_FILE
-        text_file: str = OnnxExportManifest.TEXT_ENCODER_FILE
-        return self._export(
-            settings,
-            architecture,
-            directory,
-            RuntimeKind.ONNX,
-            (image_file, directory / image_file),
-            (text_file, directory / text_file),
-        )
+        return self._export(settings, architecture, directory, OnnxFileTarget(directory))
 
     def export_triton(
         self,
@@ -94,8 +94,9 @@ class ClassifierOnnxExporter:
         directory : Path
             Directory to write; created when missing.
         model_name_prefix : str | None
-            Prefix of the model names, followed by ``IMAGE_MODEL_SUFFIX`` and ``TEXT_MODEL_SUFFIX``; None takes the
-            last component of ``settings.weights_path``. Give each export served by one server its own prefix.
+            Prefix of the model names, followed by ``_`` and ``IMAGE_ENCODER_ROLE`` or ``TEXT_ENCODER_ROLE``; None
+            takes the last component of ``settings.weights_path``. Give each export served by one server its own
+            prefix.
         config : TritonModelConfig | None
             Serving options of both models; None takes the defaults, which run every request as sent. A positive
             ``max_batch_size`` must be at least the classifier ``batch_size`` and the number of texts embedded at once.
@@ -112,21 +113,12 @@ class ClassifierOnnxExporter:
             valid directory names.
         """
         architecture: DualEncoderArchitecture = self._architecture(settings)
-        prefix: str = Path(settings.weights_path).name if model_name_prefix is None else model_name_prefix
-        image_model: str = prefix + self.IMAGE_MODEL_SUFFIX
-        text_model: str = prefix + self.TEXT_MODEL_SUFFIX
-        repository: TritonModelRepository = TritonModelRepository(
-            directory / OnnxExportManifest.TRITON_REPOSITORY_DIRECTORY
+        target: TritonRepositoryTarget = TritonRepositoryTarget(
+            TritonModelRepository(directory / OnnxExportManifest.TRITON_REPOSITORY_DIRECTORY),
+            Path(settings.weights_path).name if model_name_prefix is None else model_name_prefix,
+            TritonModelConfig() if config is None else config,
         )
-        model_config: TritonModelConfig = TritonModelConfig() if config is None else config
-        return self._export(
-            settings,
-            architecture,
-            directory,
-            RuntimeKind.TRITON,
-            (image_model, repository.add_model(image_model, model_config)),
-            (text_model, repository.add_model(text_model, model_config)),
-        )
+        return self._export(settings, architecture, directory, target)
 
     @staticmethod
     def _architecture(settings: ClassifierSettings) -> DualEncoderArchitecture:
@@ -144,12 +136,10 @@ class ClassifierOnnxExporter:
         settings: ClassifierSettings,
         architecture: DualEncoderArchitecture,
         directory: Path,
-        runtime: RuntimeKind,
-        image_graph: tuple[str, Path],
-        text_graph: tuple[str, Path],
+        target: GraphExportTarget,
     ) -> OnnxExportManifest:
-        image_name, image_path = image_graph
-        text_name, text_path = text_graph
+        image_graph: GraphDestination = target.destination(self.IMAGE_ENCODER_ROLE)
+        text_graph: GraphDestination = target.destination(self.TEXT_ENCODER_ROLE)
         modules: TowerModules = architecture.load_modules(settings)
         image_features: BatchFeature = modules.processor.image_processor(
             images=[Image.new("RGB", size) for size in self.EXAMPLE_IMAGE_SIZES], return_tensors="pt"
@@ -160,8 +150,8 @@ class ClassifierOnnxExporter:
             max_length=modules.text_token_limit,
             return_tensors="pt",
         )
-        self._export_tower(modules.image_encoder, image_features, modules.image_input_names, image_path)
-        self._export_tower(modules.text_encoder, text_features, modules.text_input_names, text_path)
+        self._export_tower(modules.image_encoder, image_features, modules.image_input_names, image_graph.path)
+        self._export_tower(modules.text_encoder, text_features, modules.text_input_names, text_graph.path)
         modules.processor.save_pretrained(directory)
         manifest: OnnxExportManifest = OnnxExportManifest(
             backend=settings.backend,
@@ -171,9 +161,9 @@ class ClassifierOnnxExporter:
             logit_bias=modules.logit_bias,
             text_token_limit=modules.text_token_limit,
             source_weights_path=settings.weights_path,
-            runtime=runtime,
-            image_encoder=image_name,
-            text_encoder=text_name,
+            runtime=target.runtime,
+            image_encoder=image_graph.name,
+            text_encoder=text_graph.name,
         )
         manifest.write(directory)
         return manifest
