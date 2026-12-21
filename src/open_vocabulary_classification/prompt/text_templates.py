@@ -1,5 +1,4 @@
 from dataclasses import dataclass
-from string import Formatter
 
 
 @dataclass(frozen=True)
@@ -52,11 +51,39 @@ class TextTemplates:
         return tuple(template.format(text) for template in self.templates)
 
     @staticmethod
-    def _validate_template(template: str) -> None:
-        replacement_fields: list[tuple[str, str | None, str | None]] = [
-            (field_name, format_spec, conversion)
-            for _, field_name, format_spec, conversion in Formatter().parse(template)
-            if field_name is not None
-        ]
-        if replacement_fields != [("", "", None)]:
-            raise ValueError(f"text templates need exactly one bare '{{}}' placeholder. got {template!r}")
+    def is_valid_template(template: str) -> bool:
+        """
+        Whether a template would be accepted.
+
+        Parameters
+        ----------
+        template : str
+            Candidate template, e.g. ``"a photo of a {}."``.
+
+        Returns
+        -------
+        bool
+            True when the template has exactly one bare ``{}`` and every other brace is doubled.
+        """
+        placeholder_count: int = 0
+        index: int = 0
+        while index < len(template):
+            pair: str = template[index : index + 2]
+            if pair in ("{{", "}}"):
+                index += 2
+            elif pair == "{}":
+                placeholder_count += 1
+                index += 2
+            elif template[index] in "{}":
+                return False
+            else:
+                index += 1
+        return placeholder_count == 1
+
+    @classmethod
+    def _validate_template(cls, template: str) -> None:
+        if not cls.is_valid_template(template):
+            raise ValueError(
+                "text templates need exactly one bare '{}' placeholder, with literal braces written '{{' and '}}'. "
+                + f"got {template!r}"
+            )
