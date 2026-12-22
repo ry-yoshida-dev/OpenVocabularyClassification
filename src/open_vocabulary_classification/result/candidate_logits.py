@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from ..array_types import FloatArray, IntArray
+from array_type import Float64Array, Int64Array
 
 
 @dataclass(frozen=True, eq=False)
@@ -10,11 +10,11 @@ class CandidateLogits:
 
     Attributes
     ----------
-    logits : FloatArray
+    logits : Float64Array
         Logit of every candidate, shape (K,).
-    best_entry_ids : IntArray
+    best_entry_ids : Int64Array
         Embedding of the highest logit every candidate was reduced from, indexing the entries of the layout, shape (K,).
     """
 
-    logits: FloatArray
-    best_entry_ids: IntArray
+    logits: Float64Array
+    best_entry_ids: Int64Array

@@ -1,9 +1,9 @@
 from dataclasses import dataclass
 
 import numpy as np
+from array_type import Float64Array, Int64Array
 from numpy.typing import NDArray
 
-from ..array_types import FloatArray, IntArray
 from ..options import AggregationMethod, ScoreActivation
 from .candidate_logits import CandidateLogits
 from .logit_aggregation import LogitAggregation
@@ -20,21 +20,21 @@ class ClassScores:
 
     Attributes
     ----------
-    class_logits : FloatArray
+    class_logits : Float64Array
         Logit of the best candidate of every class, shape (C,).
-    matched_entry_ids : IntArray
+    matched_entry_ids : Int64Array
         Embedding of the highest logit the best candidate of every class was reduced from, shape (C,).
-    scores : FloatArray
+    scores : Float64Array
         Score of every class in ``[0, 1]``, shape (C,).
     """
 
-    class_logits: FloatArray
-    matched_entry_ids: IntArray
-    scores: FloatArray
+    class_logits: Float64Array
+    matched_entry_ids: Int64Array
+    scores: Float64Array
 
     @classmethod
     def of(
-        cls, aggregation: LogitAggregation, embedding_logits: FloatArray, score_activation: ScoreActivation
+        cls, aggregation: LogitAggregation, embedding_logits: Float64Array, score_activation: ScoreActivation
     ) -> "ClassScores":
         """
         Score the classes of one image.
@@ -43,7 +43,7 @@ class ClassScores:
         ----------
         aggregation : LogitAggregation
             How the embedding logits become candidate logits.
-        embedding_logits : FloatArray
+        embedding_logits : Float64Array
             Logit of every embedding, shape (E,).
         score_activation : ScoreActivation
             Activation turning candidate logits into scores.
@@ -59,8 +59,8 @@ class ClassScores:
             If ``embedding_logits`` does not have shape (E,).
         """
         candidates: CandidateLogits = aggregation.combine(embedding_logits)
-        candidate_scores: FloatArray = score_activation.apply(candidates.logits)
-        best_candidate_ids: IntArray = aggregation.class_segments.argmax(candidates.logits)
+        candidate_scores: Float64Array = score_activation.apply(candidates.logits)
+        best_candidate_ids: Int64Array = aggregation.class_segments.argmax(candidates.logits)
         return cls(
             class_logits=cls._read_only(candidates.logits[best_candidate_ids]),
             matched_entry_ids=cls._read_only(candidates.best_entry_ids[best_candidate_ids]),

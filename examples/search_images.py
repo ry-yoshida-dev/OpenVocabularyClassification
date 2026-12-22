@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+from array_type import Float64Array, Int64Array
 
 from open_vocabulary_classification import (
     ClassificationResult,
@@ -23,7 +24,6 @@ from open_vocabulary_classification import (
     PresetCatalog,
     Prompt,
 )
-from open_vocabulary_classification.array_types import FloatArray, IntArray
 from open_vocabulary_classification.cli import ImageFiles
 
 
@@ -38,13 +38,13 @@ class ImageSearch:
         Classifier that embedded the images.
     image_paths : tuple[Path, ...]
         Image files in embedding order.
-    image_embeddings : FloatArray
+    image_embeddings : Float64Array
         L2-normalized embedding of each image, shape (N, D).
     """
 
     classifier: OpenVocabularyClassifier
     image_paths: tuple[Path, ...]
-    image_embeddings: FloatArray
+    image_embeddings: Float64Array
 
     @classmethod
     def of_directory(cls, classifier: OpenVocabularyClassifier, directory: Path) -> "ImageSearch":
@@ -64,7 +64,7 @@ class ImageSearch:
             Searchable embeddings.
         """
         image_paths: list[Path] = ImageFiles.find([directory], is_recursive=False)
-        image_embeddings: FloatArray = np.stack(
+        image_embeddings: Float64Array = np.stack(
             list(classifier.iter_embed_images(ImageFiles.load(path) for path in image_paths))
         )
         return cls(classifier=classifier, image_paths=tuple(image_paths), image_embeddings=image_embeddings)
@@ -85,8 +85,8 @@ class ImageSearch:
         dict[Path, float]
             Cosine similarity to the text of the ``top_k`` most similar image files, most similar first.
         """
-        similarities: FloatArray = self.image_embeddings @ self.classifier.embed_texts([query])[0]
-        ranked_ids: IntArray = np.argsort(-similarities, kind="stable")[:top_k].astype(np.int64)
+        similarities: Float64Array = self.image_embeddings @ self.classifier.embed_texts([query])[0]
+        ranked_ids: Int64Array = np.argsort(-similarities, kind="stable")[:top_k].astype(np.int64)
         return {self.image_paths[image_id]: float(similarities[image_id]) for image_id in ranked_ids}
 
     def classify(self, prompt: Prompt) -> Sequence[ClassificationResult]:

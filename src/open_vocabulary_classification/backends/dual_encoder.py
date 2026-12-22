@@ -4,11 +4,11 @@ from typing import ClassVar, cast
 
 import numpy as np
 import torch
+from array_type import Float64Array
 from inference_engine import Array, GraphRuntime
 from PIL import Image
 from transformers import BatchEncoding, BatchFeature
 
-from ..array_types import FloatArray
 from ..cache import QueryEmbeddingStore
 from ..classifier import OpenVocabularyClassifier
 from ..prompt import EmbeddingLayout, TextTemplates, VisualReference
@@ -92,13 +92,13 @@ class DualEncoderClassifier(OpenVocabularyClassifier):
         """
         return sentence
 
-    def _embed_mini_batch(self, images: Sequence[Image.Image]) -> FloatArray:
+    def _embed_mini_batch(self, images: Sequence[Image.Image]) -> Float64Array:
         return self._to_array(self._embed_image_tensor(images))
 
-    def _embed_texts(self, texts: Sequence[str]) -> FloatArray:
+    def _embed_texts(self, texts: Sequence[str]) -> Float64Array:
         return self._to_array(self._query_embeddings.embed_texts(texts, TextTemplates(self.settings.text_templates)))
 
-    def _embed_layout(self, layout: EmbeddingLayout) -> FloatArray:
+    def _embed_layout(self, layout: EmbeddingLayout) -> Float64Array:
         return self._to_array(self._query_embeddings.embed(layout))
 
     def _embed_image_tensor(self, images: Sequence[Image.Image]) -> torch.Tensor:
@@ -199,5 +199,5 @@ class DualEncoderClassifier(OpenVocabularyClassifier):
         return torch.from_numpy(outputs[DualEncoderTowers.EMBEDDING_OUTPUT].astype(np.float32))
 
     @staticmethod
-    def _to_array(tensor: torch.Tensor) -> FloatArray:
+    def _to_array(tensor: torch.Tensor) -> Float64Array:
         return tensor.float().cpu().numpy().astype(np.float64)

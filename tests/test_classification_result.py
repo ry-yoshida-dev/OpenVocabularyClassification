@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 import numpy as np
 import pytest
+from array_type import Float64Array
 from PIL import Image
 
 from open_vocabulary_classification import (
@@ -27,15 +28,14 @@ from open_vocabulary_classification import (
     VisualQuery,
     VisualReference,
 )
-from open_vocabulary_classification.array_types import FloatArray
 from open_vocabulary_classification.result import LogitSegments
 
 PROMPT: Prompt = Prompt.from_texts({"dog": ("dog", "puppy"), "cat": ("cat",), "bird": ("bird",)})
-QUERY_LOGITS: FloatArray = np.array([1.0, 3.0, 2.0, -1.0], dtype=np.float64)
+QUERY_LOGITS: Float64Array = np.array([1.0, 3.0, 2.0, -1.0], dtype=np.float64)
 PLAIN_TEMPLATES: TextTemplates = TextTemplates(("{}",))
 PHOTO_TEMPLATES: TextTemplates = TextTemplates(("a photo of a {}", "a drawing of a {}"))
 DOG_PROMPT: Prompt = Prompt.from_texts({"dog": ("dog", "puppy"), "cat": ("cat",)})
-SENTENCE_LOGITS: FloatArray = np.array([3.0, 2.0, 2.5, 1.0, 0.0, 4.0], dtype=np.float64)
+SENTENCE_LOGITS: Float64Array = np.array([3.0, 2.0, 2.5, 1.0, 0.0, 4.0], dtype=np.float64)
 
 
 def aggregation(*specifications: str) -> PromptAggregation:
@@ -58,7 +58,7 @@ def build_layout(
 
 
 def scored(
-    layout: EmbeddingLayout, *, embedding_logits: FloatArray, score_activation: ScoreActivation
+    layout: EmbeddingLayout, *, embedding_logits: Float64Array, score_activation: ScoreActivation
 ) -> ClassificationResult:
     return ClassificationResult(
         layout=layout,
@@ -68,7 +68,7 @@ def scored(
     )
 
 
-def build_result(score_activation: ScoreActivation, query_logits: FloatArray = QUERY_LOGITS) -> ClassificationResult:
+def build_result(score_activation: ScoreActivation, query_logits: Float64Array = QUERY_LOGITS) -> ClassificationResult:
     return scored(
         build_layout(),
         embedding_logits=query_logits,
@@ -137,14 +137,14 @@ def test_invalid_logits_raise() -> None:
 
 
 def test_score_activations_are_stable_for_large_logits() -> None:
-    logits: FloatArray = np.array([[1000.0, 0.0, -1000.0]])
+    logits: Float64Array = np.array([[1000.0, 0.0, -1000.0]])
     np.testing.assert_allclose(ScoreActivation.SOFTMAX.apply(logits), [[1.0, 0.0, 0.0]])
     np.testing.assert_allclose(ScoreActivation.SIGMOID.apply(logits), [[1.0, 0.5, 0.0]])
     np.testing.assert_allclose(ScoreActivation.SOFTMAX.apply(np.array([1.0, 1.0])), [0.5, 0.5])
 
 
 def test_arrays_are_read_only_copies() -> None:
-    query_logits: FloatArray = QUERY_LOGITS.copy()
+    query_logits: Float64Array = QUERY_LOGITS.copy()
     result: ClassificationResult = build_result(ScoreActivation.SOFTMAX, query_logits)
     query_logits[0] = 100.0
     assert result.embedding_logits.tolist() == [1.0, 3.0, 2.0, -1.0]
@@ -222,7 +222,7 @@ def test_similarity_steps_reduce_the_table_of_a_class(steps: tuple[str, ...], do
 
 
 def test_matched_entry_follows_the_aggregated_logit() -> None:
-    logits: FloatArray = np.array([4.0, -4.0, 1.0, 1.0, 0.0, 0.0], dtype=np.float64)
+    logits: Float64Array = np.array([4.0, -4.0, 1.0, 1.0, 0.0, 0.0], dtype=np.float64)
     result: ClassificationResult = scored(
         build_layout(DOG_PROMPT, PHOTO_TEMPLATES, aggregation("template:similarity:mean", "prompt:similarity:max")),
         embedding_logits=logits,
@@ -288,13 +288,13 @@ def test_visual_queries_form_a_group_of_their_own_per_template() -> None:
 
 
 def test_without_steps_every_sentence_is_a_candidate_and_a_class_takes_its_best() -> None:
-    logits: FloatArray = np.array([3.0, 2.0, 2.5, 1.0, 0.0, 4.0])
+    logits: Float64Array = np.array([3.0, 2.0, 2.5, 1.0, 0.0, 4.0])
     result: ClassificationResult = scored(
         build_layout(DOG_PROMPT, PHOTO_TEMPLATES, PromptAggregation.of([])),
         embedding_logits=logits,
         score_activation=ScoreActivation.SOFTMAX,
     )
-    sentence_scores: FloatArray = np.exp(logits) / np.exp(logits).sum()
+    sentence_scores: Float64Array = np.exp(logits) / np.exp(logits).sum()
     np.testing.assert_allclose(result.scores, [sentence_scores[0], sentence_scores[5]])
     assert result.class_logits.tolist() == [3.0, 4.0]
     assert result.matched_entry_ids.tolist() == [0, 5]
@@ -352,35 +352,35 @@ def test_steps_embed_by_mean_only_and_read_from_plain_values() -> None:
 @pytest.mark.parametrize("method", list(AggregationMethod))
 def test_segments_match_combining_each_segment_on_its_own(method: AggregationMethod) -> None:
     labels: list[int] = [0, 0, 0, 1, 2, 2, 2, 2, 3, 3]
-    logits: FloatArray = np.random.default_rng(0).normal(size=len(labels))
+    logits: Float64Array = np.random.default_rng(0).normal(size=len(labels))
     logits[5] = logits[7] = logits[4:8].max() + 1.0
     segments: LogitSegments = LogitSegments.of(np.array(labels, dtype=np.int64))
-    reductions: dict[AggregationMethod, Callable[[FloatArray], float]] = {
+    reductions: dict[AggregationMethod, Callable[[Float64Array], float]] = {
         AggregationMethod.MAX: lambda group: float(group.max()),
         AggregationMethod.MEAN: lambda group: float(group.mean()),
         AggregationMethod.MEDIAN: lambda group: float(np.median(group)),
         AggregationMethod.MIN: lambda group: float(group.min()),
         AggregationMethod.LOGSUMEXP: lambda group: float(np.log(np.exp(group).sum())),
     }
-    groups: list[FloatArray] = [logits[np.array(labels) == label] for label in range(4)]
+    groups: list[Float64Array] = [logits[np.array(labels) == label] for label in range(4)]
     np.testing.assert_allclose(segments.combine(logits, method), [reductions[method](group) for group in groups])
     assert segments.argmax(logits).tolist() == [int(np.argmax(logits[0:3])), 3, 5, 8 + int(np.argmax(logits[8:]))]
 
 
 def test_logsumexp_then_softmax_sums_the_softmax_of_every_logit() -> None:
-    logits: FloatArray = np.array([3.0, 2.0, 2.5, 1.0, 0.0, 4.0])
+    logits: Float64Array = np.array([3.0, 2.0, 2.5, 1.0, 0.0, 4.0])
     result: ClassificationResult = scored(
         build_layout(DOG_PROMPT, PHOTO_TEMPLATES, aggregation("template_and_prompt:similarity:logsumexp")),
         embedding_logits=logits,
         score_activation=ScoreActivation.SOFTMAX,
     )
-    sentence_scores: FloatArray = np.exp(logits) / np.exp(logits).sum()
+    sentence_scores: Float64Array = np.exp(logits) / np.exp(logits).sum()
     np.testing.assert_allclose(result.scores, [sentence_scores[:4].sum(), sentence_scores[4:].sum()])
 
 
 def test_singleton_segments_return_the_logits() -> None:
     segments: LogitSegments = LogitSegments.of(np.array([0, 1, 2], dtype=np.int64))
-    logits: FloatArray = np.array([2.0, -1.0, 0.5])
+    logits: Float64Array = np.array([2.0, -1.0, 0.5])
     assert segments.is_singleton
     assert segments.combine(logits, AggregationMethod.MEDIAN).tolist() == [2.0, -1.0, 0.5]
     assert segments.argmax(logits).tolist() == [0, 1, 2]

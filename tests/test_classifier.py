@@ -5,6 +5,7 @@ from typing import ClassVar
 
 import numpy as np
 import pytest
+from array_type import Float64Array
 from PIL import Image
 
 from open_vocabulary_classification import (
@@ -26,7 +27,6 @@ from open_vocabulary_classification import (
     ScoreActivation,
     TextQuery,
 )
-from open_vocabulary_classification.array_types import FloatArray
 
 
 def unit_vector(angle: float) -> list[float]:
@@ -57,37 +57,37 @@ class StubClassifier(OpenVocabularyClassifier):
     def logit_bias(self) -> float:
         return -1.0
 
-    def _embed_mini_batch(self, images: Sequence[Image.Image]) -> FloatArray:
+    def _embed_mini_batch(self, images: Sequence[Image.Image]) -> Float64Array:
         self.mini_batch_sizes.append(len(images))
         self.image_modes.update(image.mode for image in images)
         self.images.extend(images)
         return np.array([unit_vector(image.width / 10) for image in images], dtype=np.float64)
 
-    def _embed_texts(self, texts: Sequence[str]) -> FloatArray:
+    def _embed_texts(self, texts: Sequence[str]) -> Float64Array:
         self.embedded_texts.append(list(texts))
         return np.array([unit_vector(len(text) / 10) for text in texts], dtype=np.float64)
 
-    def _embed_layout(self, layout: EmbeddingLayout) -> FloatArray:
-        sentence_embeddings: FloatArray = self._embed_texts(
+    def _embed_layout(self, layout: EmbeddingLayout) -> Float64Array:
+        sentence_embeddings: Float64Array = self._embed_texts(
             [sentence for entry in layout.entries for sentence in entry.sentences]
         )
-        embeddings: list[FloatArray] = []
+        embeddings: list[Float64Array] = []
         start: int = 0
         for entry in layout.entries:
-            mean: FloatArray = sentence_embeddings[start : start + len(entry.sentences)].mean(axis=0)
+            mean: Float64Array = sentence_embeddings[start : start + len(entry.sentences)].mean(axis=0)
             embeddings.append(mean / np.linalg.norm(mean))
             start += len(entry.sentences)
         return np.stack(embeddings)
 
 
 class BrokenClassifier(StubClassifier):
-    def _embed_mini_batch(self, images: Sequence[Image.Image]) -> FloatArray:
+    def _embed_mini_batch(self, images: Sequence[Image.Image]) -> Float64Array:
         return np.zeros((len(images) + 1, 2))
 
-    def _embed_texts(self, texts: Sequence[str]) -> FloatArray:
+    def _embed_texts(self, texts: Sequence[str]) -> Float64Array:
         return np.zeros((len(texts) + 1, 2))
 
-    def _embed_layout(self, layout: EmbeddingLayout) -> FloatArray:
+    def _embed_layout(self, layout: EmbeddingLayout) -> Float64Array:
         return np.zeros((len(layout) + 1, 2))
 
 
@@ -138,7 +138,7 @@ def test_classify_images_batches_converts_and_scores() -> None:
 
 def test_classify_embeddings_equals_classify_images() -> None:
     classifier: StubClassifier = StubClassifier(build_settings())
-    embeddings: FloatArray = classifier.embed_images(IMAGES)
+    embeddings: Float64Array = classifier.embed_images(IMAGES)
     image_tower_calls: int = len(classifier.mini_batch_sizes)
     from_embeddings: list[ClassificationResult] = classifier.classify_embeddings(embeddings, PROMPT)
     assert len(classifier.mini_batch_sizes) == image_tower_calls
@@ -159,7 +159,7 @@ def test_classify_embeddings_equals_classify_images() -> None:
         (np.array([[1.0, 0.0, 0.0]]), "dimension 2"),
     ],
 )
-def test_classify_embeddings_validates_embeddings(embeddings: FloatArray, message: str) -> None:
+def test_classify_embeddings_validates_embeddings(embeddings: Float64Array, message: str) -> None:
     with pytest.raises(ValueError, match=message):
         StubClassifier(build_settings()).classify_embeddings(embeddings, PROMPT)
 
@@ -204,7 +204,7 @@ def test_tiling_fills_mini_batches_with_the_views_of_several_images() -> None:
 def test_classify_embeddings_equals_classify_images_with_tiling() -> None:
     classifier: StubClassifier = StubClassifier(build_settings(batch_size=10))
     tiling: ImageTiling = ImageTiling(grid_size=2)
-    view_embeddings: FloatArray = classifier.embed_images(IMAGES, tiling)
+    view_embeddings: Float64Array = classifier.embed_images(IMAGES, tiling)
     assert view_embeddings.shape == (5, tiling.view_count, 2)
     np.testing.assert_allclose(classifier.embed_image(IMAGES[2], tiling), view_embeddings[2])
     np.testing.assert_allclose(np.stack(list(classifier.iter_embed_images(iter(IMAGES), tiling))), view_embeddings)
@@ -216,7 +216,7 @@ def test_classify_embeddings_equals_classify_images_with_tiling() -> None:
 
 def test_embed_images_concatenates_mini_batches() -> None:
     classifier: StubClassifier = StubClassifier(build_settings())
-    embeddings: FloatArray = classifier.embed_images(IMAGES)
+    embeddings: Float64Array = classifier.embed_images(IMAGES)
     assert embeddings.shape == (5, 2)
     np.testing.assert_allclose(embeddings[1], unit_vector(1.1))
     np.testing.assert_allclose(classifier.embed_image(IMAGES[1]), unit_vector(1.1))
@@ -227,10 +227,10 @@ def test_embed_images_concatenates_mini_batches() -> None:
 
 def test_embed_texts_strips_and_scores_like_prompts() -> None:
     classifier: StubClassifier = StubClassifier(build_settings())
-    text_embeddings: FloatArray = classifier.embed_texts([" dog ", "puppy"])
+    text_embeddings: Float64Array = classifier.embed_texts([" dog ", "puppy"])
     assert classifier.embedded_texts == [["dog", "puppy"]]
-    image_embeddings: FloatArray = classifier.embed_images(IMAGES[:1])
-    logits: FloatArray = image_embeddings @ text_embeddings.T * classifier.logit_scale + classifier.logit_bias
+    image_embeddings: Float64Array = classifier.embed_images(IMAGES[:1])
+    logits: Float64Array = image_embeddings @ text_embeddings.T * classifier.logit_scale + classifier.logit_bias
     np.testing.assert_allclose(logits[0], classifier.classify(IMAGES[0], PROMPT).embedding_logits[:2])
     np.testing.assert_allclose(classifier.embed_prompt(PROMPT)[:2], text_embeddings)
 

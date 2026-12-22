@@ -4,6 +4,7 @@ from typing import cast
 import numpy as np
 import pytest
 import torch
+from array_type import Float64Array
 from PIL import Image
 from transformers import AutoModel, AutoProcessor, BatchEncoding, CLIPModel, ProcessorMixin, Siglip2Model, SiglipModel
 from transformers.modeling_outputs import BaseModelOutputWithPooling
@@ -17,7 +18,6 @@ from open_vocabulary_classification import (
     OpenVocabularyClassifier,
     Prompt,
 )
-from open_vocabulary_classification.array_types import FloatArray
 
 pytestmark: pytest.MarkDecorator = pytest.mark.pretrained
 
@@ -67,7 +67,7 @@ def load_reference_model(weights_path: str) -> tuple[DualEncoderModel, Processor
     return model, processor
 
 
-def reference_logits(weights_path: str) -> FloatArray:
+def reference_logits(weights_path: str) -> Float64Array:
     model, processor = load_reference_model(weights_path)
     padding: str = "max_length" if CHECKPOINTS[weights_path] is ClassifierBackend.SIGLIP else "longest"
     inputs: BatchEncoding = cast(Callable[..., BatchEncoding], processor)(
@@ -78,7 +78,7 @@ def reference_logits(weights_path: str) -> FloatArray:
     return logits.float().numpy().astype(np.float64)
 
 
-def reference_image_embeddings(weights_path: str) -> FloatArray:
+def reference_image_embeddings(weights_path: str) -> Float64Array:
     model, processor = load_reference_model(weights_path)
     with torch.inference_mode():
         pixels: BatchEncoding = cast(Callable[..., BatchEncoding], processor)(images=IMAGES, return_tensors="pt")
@@ -106,7 +106,7 @@ def test_solid_colors_are_named(classifier: OpenVocabularyClassifier) -> None:
 
 
 def test_text_search_finds_the_described_image(classifier: OpenVocabularyClassifier) -> None:
-    similarities: FloatArray = (
+    similarities: Float64Array = (
         classifier.embed_images(list(COLOR_IMAGES.values()))
         @ classifier.embed_texts([f"a {color} image" for color in COLOR_IMAGES]).T
     )

@@ -1,8 +1,8 @@
 from dataclasses import dataclass, field
 
 import numpy as np
+from array_type import BoolArray, Float64Array, Int64Array
 
-from ..array_types import BoolArray, FloatArray, IntArray
 from ..options import AggregationMethod
 
 
@@ -13,13 +13,13 @@ class LogitSegments:
 
     Attributes
     ----------
-    starts : IntArray
+    starts : Int64Array
         First index of every segment, strictly increasing from 0, shape (G,).
     size : int
         Length of the logit vectors the segments cover.
-    lengths : IntArray
+    lengths : Int64Array
         Number of logits of every segment, shape (G,).
-    segment_ids : IntArray
+    segment_ids : Int64Array
         Segment of every logit, shape (size,).
     is_singleton : bool
         Whether every segment holds exactly one logit, so combining returns the logits as they are.
@@ -30,10 +30,10 @@ class LogitSegments:
         If ``starts`` is empty, does not start at 0, is not strictly increasing or reaches ``size``.
     """
 
-    starts: IntArray
+    starts: Int64Array
     size: int
-    lengths: IntArray = field(init=False)
-    segment_ids: IntArray = field(init=False)
+    lengths: Int64Array = field(init=False)
+    segment_ids: Int64Array = field(init=False)
     is_singleton: bool = field(init=False)
 
     def __post_init__(self) -> None:
@@ -46,19 +46,19 @@ class LogitSegments:
         )
         if not is_valid:
             raise ValueError(f"starts must increase strictly from 0 below {self.size}. got {self.starts.tolist()}")
-        lengths: IntArray = np.diff(self.starts, append=self.size)
+        lengths: Int64Array = np.diff(self.starts, append=self.size)
         object.__setattr__(self, "lengths", lengths)
         object.__setattr__(self, "segment_ids", np.repeat(np.arange(lengths.size, dtype=np.int64), lengths))
         object.__setattr__(self, "is_singleton", lengths.size == self.size)
 
     @classmethod
-    def of(cls, labels: IntArray) -> "LogitSegments":
+    def of(cls, labels: Int64Array) -> "LogitSegments":
         """
         Segments of the runs of equal labels.
 
         Parameters
         ----------
-        labels : IntArray
+        labels : Int64Array
             Label of every logit, equal labels next to each other, shape (K,) with K > 0.
 
         Returns
@@ -69,20 +69,20 @@ class LogitSegments:
         is_start: BoolArray = np.concatenate(([True], labels[1:] != labels[:-1]))
         return cls(starts=np.flatnonzero(is_start).astype(np.int64), size=labels.size)
 
-    def combine(self, logits: FloatArray, method: AggregationMethod) -> FloatArray:
+    def combine(self, logits: Float64Array, method: AggregationMethod) -> Float64Array:
         """
         Combine the logits of every segment into one.
 
         Parameters
         ----------
-        logits : FloatArray
+        logits : Float64Array
             Logits the segments cover, shape (size,).
         method : AggregationMethod
             How the logits of a segment become one.
 
         Returns
         -------
-        FloatArray
+        Float64Array
             Combined logit of every segment, shape (G,).
 
         Raises
@@ -105,18 +105,18 @@ class LogitSegments:
             case AggregationMethod.LOGSUMEXP:
                 return np.logaddexp.reduceat(logits, self.starts)
 
-    def argmax(self, logits: FloatArray) -> IntArray:
+    def argmax(self, logits: Float64Array) -> Int64Array:
         """
         Index of the highest logit of every segment.
 
         Parameters
         ----------
-        logits : FloatArray
+        logits : Float64Array
             Logits the segments cover, shape (size,).
 
         Returns
         -------
-        IntArray
+        Int64Array
             Index into ``logits`` of the highest logit of every segment, the first one on ties, shape (G,).
 
         Raises
@@ -125,21 +125,21 @@ class LogitSegments:
             If ``logits`` does not have shape (size,).
         """
         self._validate(logits)
-        indices: IntArray = np.arange(self.size, dtype=np.int64)
+        indices: Int64Array = np.arange(self.size, dtype=np.int64)
         if self.is_singleton:
             return indices
-        segment_maxima: FloatArray = np.maximum.reduceat(logits, self.starts)
-        maximum_indices: IntArray = np.where(logits == segment_maxima[self.segment_ids], indices, self.size)
+        segment_maxima: Float64Array = np.maximum.reduceat(logits, self.starts)
+        maximum_indices: Int64Array = np.where(logits == segment_maxima[self.segment_ids], indices, self.size)
         return np.minimum.reduceat(maximum_indices, self.starts)
 
-    def _medians(self, logits: FloatArray) -> FloatArray:
-        medians: FloatArray = np.empty(self.lengths.size, dtype=np.float64)
+    def _medians(self, logits: Float64Array) -> Float64Array:
+        medians: Float64Array = np.empty(self.lengths.size, dtype=np.float64)
         for length in np.unique(self.lengths):
-            segments: IntArray = np.flatnonzero(self.lengths == length)
-            member_indices: IntArray = self.starts[segments, np.newaxis] + np.arange(length, dtype=np.int64)
+            segments: Int64Array = np.flatnonzero(self.lengths == length)
+            member_indices: Int64Array = self.starts[segments, np.newaxis] + np.arange(length, dtype=np.int64)
             medians[segments] = np.median(logits[member_indices], axis=1)
         return medians
 
-    def _validate(self, logits: FloatArray) -> None:
+    def _validate(self, logits: Float64Array) -> None:
         if logits.shape != (self.size,):
             raise ValueError(f"logits must have shape ({self.size},). got {logits.shape}")

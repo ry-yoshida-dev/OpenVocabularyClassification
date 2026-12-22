@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 
-from .array_types import FloatArray
+from array_type import Float64Array
+
 from .prompt import EmbeddingLayout
 from .result import LogitAggregation
 
@@ -16,10 +17,10 @@ class PreparedPrompt:
         Embeddings of the prompt.
     aggregation : LogitAggregation
         How the logits of the layout are combined per class.
-    embeddings : FloatArray
+    embeddings : Float64Array
         Read-only L2-normalized embeddings in embedding-id order, shape (E, D).
     """
 
     layout: EmbeddingLayout
     aggregation: LogitAggregation
-    embeddings: FloatArray
+    embeddings: Float64Array

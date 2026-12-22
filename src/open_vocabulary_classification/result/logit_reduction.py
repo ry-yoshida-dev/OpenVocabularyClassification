@@ -1,8 +1,8 @@
 from dataclasses import dataclass, field
 
 import numpy as np
+from array_type import Float64Array, Int64Array
 
-from ..array_types import FloatArray, IntArray
 from ..options import AggregationMethod
 from .logit_segments import LogitSegments
 
@@ -16,11 +16,11 @@ class LogitReduction:
 
     Attributes
     ----------
-    group_ids : IntArray
+    group_ids : Int64Array
         Group of every input logit, numbered from 0 without gaps, shape (K,).
     method : AggregationMethod
         How the logits of a group become one.
-    order : IntArray
+    order : Int64Array
         Input indices sorted by group, stable, shape (K,).
     segments : LogitSegments
         Groups as segments of the sorted logits.
@@ -31,34 +31,34 @@ class LogitReduction:
         If ``group_ids`` is empty or skips a group number.
     """
 
-    group_ids: IntArray
+    group_ids: Int64Array
     method: AggregationMethod
-    order: IntArray = field(init=False)
+    order: Int64Array = field(init=False)
     segments: LogitSegments = field(init=False)
 
     def __post_init__(self) -> None:
         if self.group_ids.size == 0 or np.unique(self.group_ids).tolist() != list(range(int(self.group_ids.max()) + 1)):
             raise ValueError(f"group_ids must number groups from 0 without gaps. got {self.group_ids.tolist()}")
-        order: IntArray = np.argsort(self.group_ids, kind="stable").astype(np.int64)
+        order: Int64Array = np.argsort(self.group_ids, kind="stable").astype(np.int64)
         object.__setattr__(self, "order", order)
         object.__setattr__(self, "segments", LogitSegments.of(self.group_ids[order]))
 
-    def apply(self, logits: FloatArray, best_entry_ids: IntArray) -> tuple[FloatArray, IntArray]:
+    def apply(self, logits: Float64Array, best_entry_ids: Int64Array) -> tuple[Float64Array, Int64Array]:
         """
         Reduce the logits of every group and keep the entry of its highest logit.
 
         Parameters
         ----------
-        logits : FloatArray
+        logits : Float64Array
             Input logits, shape (K,).
-        best_entry_ids : IntArray
+        best_entry_ids : Int64Array
             Highest embedding behind every input logit, shape (K,).
 
         Returns
         -------
-        tuple[FloatArray, IntArray]
+        tuple[Float64Array, Int64Array]
             Logit of every group and the highest embedding behind it, shape (G,) each.
         """
-        sorted_logits: FloatArray = logits[self.order]
-        reduced_logits: FloatArray = self.segments.combine(sorted_logits, self.method)
+        sorted_logits: Float64Array = logits[self.order]
+        reduced_logits: Float64Array = self.segments.combine(sorted_logits, self.method)
         return reduced_logits, best_entry_ids[self.order][self.segments.argmax(sorted_logits)]

@@ -2,8 +2,8 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 import numpy as np
+from array_type import Float64Array, Int64Array
 
-from ..array_types import FloatArray, IntArray
 from ..options import ScoreActivation
 from ..prompt import EmbeddingEntry, EmbeddingLayout, Prompt
 from .class_scores import ClassScores
@@ -36,15 +36,15 @@ class ClassificationResult:
         Embeddings of the prompt that were scored.
     aggregation : LogitAggregation
         How the logits of the layout are combined per class.
-    embedding_logits : FloatArray
+    embedding_logits : Float64Array
         Logit of every embedding, shape (E,).
     score_activation : ScoreActivation
         Activation turning class logits into scores.
-    class_logits : FloatArray
+    class_logits : Float64Array
         Logit of every class, shape (C,).
-    matched_entry_ids : IntArray
+    matched_entry_ids : Int64Array
         Matched embedding of every class, indexing ``layout.entries``, shape (C,).
-    scores : FloatArray
+    scores : Float64Array
         Score of every class in ``[0, 1]``, shape (C,).
 
     Raises
@@ -56,11 +56,11 @@ class ClassificationResult:
 
     layout: EmbeddingLayout
     aggregation: LogitAggregation
-    embedding_logits: FloatArray
+    embedding_logits: Float64Array
     score_activation: ScoreActivation
-    class_logits: FloatArray = field(init=False)
-    matched_entry_ids: IntArray = field(init=False)
-    scores: FloatArray = field(init=False)
+    class_logits: Float64Array = field(init=False)
+    matched_entry_ids: Int64Array = field(init=False)
+    scores: Float64Array = field(init=False)
 
     def __post_init__(self) -> None:
         if self.aggregation.entry_labels != self.layout.entry_labels:
@@ -70,7 +70,7 @@ class ClassificationResult:
             raise ValueError(f"embedding_logits must have shape {expected_shape}. got {self.embedding_logits.shape}")
         if not bool(np.isfinite(self.embedding_logits).all()):
             raise ValueError("embedding_logits must be finite.")
-        embedding_logits: FloatArray = self.embedding_logits.astype(np.float64, copy=True)
+        embedding_logits: Float64Array = self.embedding_logits.astype(np.float64, copy=True)
         embedding_logits.setflags(write=False)
         class_scores: ClassScores = ClassScores.of(self.aggregation, embedding_logits, self.score_activation)
         object.__setattr__(self, "embedding_logits", embedding_logits)
@@ -270,5 +270,5 @@ class ClassificationResult:
         """
         return [classification.to_record() for classification in self]
 
-    def _ranked_class_ids(self) -> IntArray:
+    def _ranked_class_ids(self) -> Int64Array:
         return np.argsort(-self.scores, kind="stable").astype(np.int64)

@@ -2,8 +2,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
+from array_type import Int64Array
 
-from ..array_types import IntArray
 from ..options import AggregationUnit
 from .entry_label import EntryLabel
 
@@ -18,13 +18,13 @@ class EntryGroups:
 
     Attributes
     ----------
-    group_ids : IntArray
+    group_ids : Int64Array
         Group of every entry, shape (E,); read-only.
     labels : tuple[EntryLabel, ...]
         Merged label of every group, in group-id order.
     """
 
-    group_ids: IntArray
+    group_ids: Int64Array
     labels: tuple[EntryLabel, ...]
 
     @classmethod
@@ -48,7 +48,7 @@ class EntryGroups:
         group_ids: list[int] = []
         for label in labels:
             group_ids.append(group_of_label.setdefault(label.merged(unit), len(group_of_label)))
-        group_array: IntArray = np.array(group_ids, dtype=np.int64)
+        group_array: Int64Array = np.array(group_ids, dtype=np.int64)
         group_array.setflags(write=False)
         return cls(group_ids=group_array, labels=tuple(group_of_label))
 

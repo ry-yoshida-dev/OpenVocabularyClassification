@@ -1,8 +1,7 @@
 from enum import StrEnum
 
 import numpy as np
-
-from ..array_types import FloatArray
+from array_type import Float64Array
 
 
 class ScoreActivation(StrEnum):
@@ -22,23 +21,23 @@ class ScoreActivation(StrEnum):
     SOFTMAX = "softmax"
     SIGMOID = "sigmoid"
 
-    def apply(self, logits: FloatArray) -> FloatArray:
+    def apply(self, logits: Float64Array) -> Float64Array:
         """
         Turn class logits into scores.
 
         Parameters
         ----------
-        logits : FloatArray
+        logits : Float64Array
             Logit of every class, classes on the last axis.
 
         Returns
         -------
-        FloatArray
+        Float64Array
             Scores in ``[0, 1]``, same shape as ``logits``.
         """
         match self:
             case ScoreActivation.SOFTMAX:
-                shifted: FloatArray = np.exp(logits - logits.max(axis=-1, keepdims=True))
+                shifted: Float64Array = np.exp(logits - logits.max(axis=-1, keepdims=True))
                 return shifted / shifted.sum(axis=-1, keepdims=True)
             case ScoreActivation.SIGMOID:
                 return 0.5 * (1.0 + np.tanh(0.5 * logits))

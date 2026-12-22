@@ -22,7 +22,6 @@ presets of every supported model, and the backends implementing the interface.
 | [onnx/](./onnx/README.md) | Export of the towers to ONNX, for ONNX Runtime or Triton, and classifiers on the exported graphs. |
 | [config/](./config/README.md) | YAML presets of every backend, loaded by `PresetCatalog`. |
 | [cli/](./cli/README.md) | The `open-vocabulary-classify` command. |
-| [array_types.py](./array_types.py) | NumPy array aliases (`FloatArray`, `IntArray`, `BoolArray`). |
 
 ## Examples
 

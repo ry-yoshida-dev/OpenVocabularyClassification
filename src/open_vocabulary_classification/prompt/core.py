@@ -2,8 +2,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import InitVar, dataclass, field
 
 import numpy as np
+from array_type import Int64Array
 
-from ..array_types import IntArray
 from .kind import PromptKind
 from .queries import PromptQuery, TextQuery, VisualQuery
 from .visual_reference import VisualReference
@@ -117,16 +117,16 @@ class Prompt:
         return frozenset(query.kind for query in self.queries)
 
     @property
-    def class_query_ids(self) -> tuple[IntArray, ...]:
+    def class_query_ids(self) -> tuple[Int64Array, ...]:
         """
         Queries of every class.
 
         Returns
         -------
-        tuple[IntArray, ...]
+        tuple[Int64Array, ...]
             Query ids of each class in class-id order, each indexing ``queries``.
         """
-        query_class_ids: IntArray = np.array(self.query_class_ids, dtype=np.int64)
+        query_class_ids: Int64Array = np.array(self.query_class_ids, dtype=np.int64)
         return tuple(np.flatnonzero(query_class_ids == class_id) for class_id in range(len(self.class_names)))
 
     @staticmethod

@@ -1,8 +1,8 @@
 from dataclasses import dataclass, field
 
 import numpy as np
+from array_type import Float64Array, Int64Array
 
-from ..array_types import FloatArray, IntArray
 from ..options import AggregationTiming, PromptAggregation
 from ..prompt import EmbeddingLayout, EntryGroups, EntryLabel
 from .candidate_logits import CandidateLogits
@@ -54,7 +54,7 @@ class LogitAggregation:
             reductions.append(LogitReduction(group_ids=groups.group_ids, method=step.method))
             labels = groups.labels
         object.__setattr__(self, "reductions", tuple(reductions))
-        candidate_class_ids: IntArray = np.array([label.class_id for label in labels], dtype=np.int64)
+        candidate_class_ids: Int64Array = np.array([label.class_id for label in labels], dtype=np.int64)
         object.__setattr__(self, "class_segments", LogitSegments.of(candidate_class_ids))
 
     @classmethod
@@ -77,13 +77,13 @@ class LogitAggregation:
     def __len__(self) -> int:
         return len(self.entry_labels)
 
-    def combine(self, embedding_logits: FloatArray) -> CandidateLogits:
+    def combine(self, embedding_logits: Float64Array) -> CandidateLogits:
         """
         Reduce the embedding logits of one image to the logits of the candidates.
 
         Parameters
         ----------
-        embedding_logits : FloatArray
+        embedding_logits : Float64Array
             Logit of every embedding, shape (E,).
 
         Returns
@@ -98,8 +98,8 @@ class LogitAggregation:
         """
         if embedding_logits.shape != (len(self),):
             raise ValueError(f"embedding_logits must have shape ({len(self)},). got {embedding_logits.shape}")
-        logits: FloatArray = embedding_logits.astype(np.float64, copy=True)
-        best_entry_ids: IntArray = np.arange(logits.size, dtype=np.int64)
+        logits: Float64Array = embedding_logits.astype(np.float64, copy=True)
+        best_entry_ids: Int64Array = np.arange(logits.size, dtype=np.int64)
         for reduction in self.reductions:
             logits, best_entry_ids = reduction.apply(logits, best_entry_ids)
         return CandidateLogits(logits=logits, best_entry_ids=best_entry_ids)

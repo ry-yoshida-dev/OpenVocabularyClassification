@@ -5,10 +5,10 @@ from itertools import batched
 from typing import ClassVar
 
 import numpy as np
+from array_type import Float64Array
 from numpy.typing import NDArray
 from PIL import Image
 
-from .array_types import FloatArray
 from .image_tiling import ImageTiling
 from .letterbox import Letterbox
 from .options import ClassifierBackend, ImageFit, ImagePooling, ScoreActivation
@@ -152,7 +152,7 @@ class OpenVocabularyClassifier(ABC):
         """
 
     @abstractmethod
-    def _embed_mini_batch(self, images: Sequence[Image.Image]) -> FloatArray:
+    def _embed_mini_batch(self, images: Sequence[Image.Image]) -> Float64Array:
         """
         Embed at most ``batch_size`` RGB images.
 
@@ -163,12 +163,12 @@ class OpenVocabularyClassifier(ABC):
 
         Returns
         -------
-        FloatArray
+        Float64Array
             L2-normalized image embeddings in input order, shape (B, D).
         """
 
     @abstractmethod
-    def _embed_texts(self, texts: Sequence[str]) -> FloatArray:
+    def _embed_texts(self, texts: Sequence[str]) -> Float64Array:
         """
         Embed stripped, non-blank text queries through the text templates.
 
@@ -179,12 +179,12 @@ class OpenVocabularyClassifier(ABC):
 
         Returns
         -------
-        FloatArray
+        Float64Array
             L2-normalized text embeddings in input order, shape (T, D).
         """
 
     @abstractmethod
-    def _embed_layout(self, layout: EmbeddingLayout) -> FloatArray:
+    def _embed_layout(self, layout: EmbeddingLayout) -> Float64Array:
         """
         Embed every entry of a prompt layout.
 
@@ -195,7 +195,7 @@ class OpenVocabularyClassifier(ABC):
 
         Returns
         -------
-        FloatArray
+        Float64Array
             L2-normalized embeddings in embedding-id order, shape (E, D).
         """
 
@@ -284,7 +284,7 @@ class OpenVocabularyClassifier(ABC):
             for embedding_logits in self._logits(image_embeddings, prepared_prompt.embeddings):
                 yield self._result(embedding_logits, prepared_prompt)
 
-    def classify_embeddings(self, image_embeddings: FloatArray, prompt: Prompt) -> list[ClassificationResult]:
+    def classify_embeddings(self, image_embeddings: Float64Array, prompt: Prompt) -> list[ClassificationResult]:
         """
         Score the prompt classes for images embedded beforehand by ``embed_images``, without running the image tower.
 
@@ -295,7 +295,7 @@ class OpenVocabularyClassifier(ABC):
 
         Parameters
         ----------
-        image_embeddings : FloatArray
+        image_embeddings : Float64Array
             L2-normalized image embeddings, shape (N, D), or view embeddings, shape (N, V, D).
         prompt : Prompt
             Classes to choose between.
@@ -320,7 +320,7 @@ class OpenVocabularyClassifier(ABC):
         if not np.allclose(np.linalg.norm(image_embeddings, axis=-1), 1.0, atol=self.UNIT_NORM_TOLERANCE):
             raise ValueError("image_embeddings must be L2-normalized, as embed_images returns them.")
         prepared_prompt: PreparedPrompt = self._prepared_prompts(prompt, self.settings)
-        prompt_embeddings: FloatArray = prepared_prompt.embeddings
+        prompt_embeddings: Float64Array = prepared_prompt.embeddings
         if image_embeddings.shape[-1] != prompt_embeddings.shape[1]:
             raise ValueError(
                 f"image_embeddings must have dimension {prompt_embeddings.shape[1]}. got {image_embeddings.shape[-1]}"
@@ -330,7 +330,7 @@ class OpenVocabularyClassifier(ABC):
             for embedding_logits in self._logits(image_embeddings, prompt_embeddings)
         ]
 
-    def embed_image(self, image: Image.Image, tiling: ImageTiling | None = None) -> FloatArray:
+    def embed_image(self, image: Image.Image, tiling: ImageTiling | None = None) -> Float64Array:
         """
         Embed a single image into the joint image-text space.
 
@@ -343,13 +343,13 @@ class OpenVocabularyClassifier(ABC):
 
         Returns
         -------
-        FloatArray
+        Float64Array
             L2-normalized embedding, shape (D,), or one per view, shape (V, D), with a tiling.
         """
-        image_embedding: FloatArray = self.embed_images([image], tiling)[0]
+        image_embedding: Float64Array = self.embed_images([image], tiling)[0]
         return image_embedding
 
-    def embed_images(self, images: Sequence[Image.Image], tiling: ImageTiling | None = None) -> FloatArray:
+    def embed_images(self, images: Sequence[Image.Image], tiling: ImageTiling | None = None) -> Float64Array:
         """
         Embed many images into the joint image-text space, processed in mini-batches.
 
@@ -366,7 +366,7 @@ class OpenVocabularyClassifier(ABC):
 
         Returns
         -------
-        FloatArray
+        Float64Array
             L2-normalized embeddings in input order, shape (N, D), or (N, V, D) with the views of ``tiling`` in the
             order of ``ImageTiling.views``.
 
@@ -378,12 +378,12 @@ class OpenVocabularyClassifier(ABC):
             If the model does not return one embedding per image.
         """
         self._validate_images(images)
-        image_embeddings: FloatArray = np.concatenate(list(self._iter_embedding_batches(images, tiling)))
+        image_embeddings: Float64Array = np.concatenate(list(self._iter_embedding_batches(images, tiling)))
         return image_embeddings
 
     def iter_embed_images(
         self, images: Iterable[Image.Image], tiling: ImageTiling | None = None
-    ) -> Iterator[FloatArray]:
+    ) -> Iterator[Float64Array]:
         """
         Embed a stream of images, reading one mini-batch at a time.
 
@@ -396,7 +396,7 @@ class OpenVocabularyClassifier(ABC):
 
         Yields
         ------
-        FloatArray
+        Float64Array
             L2-normalized embedding of each image, shape (D,), or (V, D) with a tiling, in input order; nothing for
             an empty stream.
 
@@ -408,7 +408,7 @@ class OpenVocabularyClassifier(ABC):
         for image_embeddings in self._iter_embedding_batches(images, tiling):
             yield from image_embeddings
 
-    def embed_texts(self, texts: Sequence[str]) -> FloatArray:
+    def embed_texts(self, texts: Sequence[str]) -> Float64Array:
         """
         Embed text queries into the joint image-text space, e.g. to search images by text.
 
@@ -423,7 +423,7 @@ class OpenVocabularyClassifier(ABC):
 
         Returns
         -------
-        FloatArray
+        Float64Array
             L2-normalized embeddings in input order, shape (T, D).
 
         Raises
@@ -454,7 +454,7 @@ class OpenVocabularyClassifier(ABC):
         """
         return self._embedding_layout(prompt, self.settings)
 
-    def embed_prompt(self, prompt: Prompt) -> FloatArray:
+    def embed_prompt(self, prompt: Prompt) -> Float64Array:
         """
         Embed a prompt, text queries through the templates and visual queries as reference averages.
 
@@ -465,7 +465,7 @@ class OpenVocabularyClassifier(ABC):
 
         Returns
         -------
-        FloatArray
+        Float64Array
             Read-only L2-normalized embeddings in the embedding-id order of ``embedding_layout(prompt)``, shape
             (E, D); cached, so embedding the prompt again returns the same array.
 
@@ -478,7 +478,7 @@ class OpenVocabularyClassifier(ABC):
 
     def _iter_embedding_batches(
         self, images: Iterable[Image.Image], tiling: ImageTiling | None
-    ) -> Iterator[FloatArray]:
+    ) -> Iterator[Float64Array]:
         match tiling:
             case None:
                 for mini_batch in batched(images, self.batch_size):
@@ -489,14 +489,14 @@ class OpenVocabularyClassifier(ABC):
                     views: list[Image.Image] = [
                         view for image in image_batch for view in tiling.views(self._to_rgb(image))
                     ]
-                    view_embeddings: FloatArray = np.concatenate(
+                    view_embeddings: Float64Array = np.concatenate(
                         [self._embed_checked(mini_batch) for mini_batch in batched(views, self.batch_size)]
                     )
                     yield view_embeddings.reshape(len(image_batch), tiling.view_count, -1)
 
     def _prepare_prompt(self, prompt: Prompt, settings: ClassifierSettings) -> PreparedPrompt:
         layout: EmbeddingLayout = self._embedding_layout(prompt, settings)
-        embeddings: FloatArray = self._checked_embeddings(self._embed_layout(layout), len(layout))
+        embeddings: Float64Array = self._checked_embeddings(self._embed_layout(layout), len(layout))
         embeddings.setflags(write=False)
         return PreparedPrompt(
             layout=layout,
@@ -504,7 +504,7 @@ class OpenVocabularyClassifier(ABC):
             embeddings=embeddings,
         )
 
-    def _embed_checked(self, images: Sequence[Image.Image]) -> FloatArray:
+    def _embed_checked(self, images: Sequence[Image.Image]) -> Float64Array:
         return self._checked_embeddings(
             self._embed_mini_batch([self._prepare_image(image) for image in images]), len(images)
         )
@@ -517,11 +517,11 @@ class OpenVocabularyClassifier(ABC):
             case ImageFit.LETTERBOX | ImageFit.NATIVE:
                 return rgb_image
 
-    def _logits(self, image_embeddings: FloatArray, prompt_embeddings: FloatArray) -> FloatArray:
-        logits: FloatArray = image_embeddings @ prompt_embeddings.T * self.logit_scale + self.logit_bias
+    def _logits(self, image_embeddings: Float64Array, prompt_embeddings: Float64Array) -> Float64Array:
+        logits: Float64Array = image_embeddings @ prompt_embeddings.T * self.logit_scale + self.logit_bias
         return logits if logits.ndim == 2 else logits.max(axis=1)
 
-    def _result(self, embedding_logits: FloatArray, prepared_prompt: PreparedPrompt) -> ClassificationResult:
+    def _result(self, embedding_logits: Float64Array, prepared_prompt: PreparedPrompt) -> ClassificationResult:
         return ClassificationResult(
             layout=prepared_prompt.layout,
             aggregation=prepared_prompt.aggregation,
@@ -534,7 +534,7 @@ class OpenVocabularyClassifier(ABC):
         return EmbeddingLayout.of(prompt, TextTemplates(settings.text_templates), settings.aggregation)
 
     @staticmethod
-    def _checked_embeddings(embeddings: FloatArray, expected_count: int) -> FloatArray:
+    def _checked_embeddings(embeddings: Float64Array, expected_count: int) -> Float64Array:
         if embeddings.ndim != 2 or embeddings.shape[0] != expected_count:
             raise RuntimeError(f"expected embeddings of shape ({expected_count}, D). got {embeddings.shape}")
         return embeddings
@@ -558,12 +558,12 @@ class OpenVocabularyClassifier(ABC):
 
     @classmethod
     def _stretched_to_rgb(cls, image: Image.Image) -> Image.Image:
-        values: FloatArray = np.asarray(image, dtype=np.float64)
-        finite_values: FloatArray = values[np.isfinite(values)]
+        values: Float64Array = np.asarray(image, dtype=np.float64)
+        finite_values: Float64Array = values[np.isfinite(values)]
         lowest: float = float(finite_values.min()) if finite_values.size else 0.0
         value_range: float = float(finite_values.max()) - lowest if finite_values.size else 0.0
         scale: float = cls.MAX_CHANNEL_VALUE / value_range if value_range > 0.0 else 0.0
-        stretched: FloatArray = np.nan_to_num(
+        stretched: Float64Array = np.nan_to_num(
             (values - lowest) * scale, nan=0.0, posinf=cls.MAX_CHANNEL_VALUE, neginf=0.0
         )
         channel: NDArray[np.uint8] = np.clip(stretched, 0.0, cls.MAX_CHANNEL_VALUE).round().astype(np.uint8)
