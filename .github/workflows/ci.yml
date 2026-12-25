@@ -30,7 +30,7 @@ jobs:
       - name: Ruff format
         run: ruff format --check .
       - name: Mypy
-        run: mypy src tests examples
+        run: mypy
       - name: Basedpyright
         run: basedpyright
       - name: Pytest
