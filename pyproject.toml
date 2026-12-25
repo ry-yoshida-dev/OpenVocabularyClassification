@@ -53,6 +53,7 @@ markers = ["pretrained: downloads real model weights; run with --run-pretrained"
 
 [tool.mypy]
 strict = true
+files = ["src", "tests", "examples"]
 mypy_path = "src"
 untyped_calls_exclude = [
     "transformers.modeling_utils",
