@@ -16,9 +16,9 @@ The classifier also returns the embeddings it scores, for text-to-image search o
 ## Installation
 
 ```bash
-pip install .
-pip install ".[onnx]"  # ONNX export and ONNX Runtime; use onnxruntime-gpu instead of onnxruntime for CUDA and TensorRT
-pip install ".[onnx,triton]"  # also the Triton Inference Server client
+pip install open-vocabulary-classification --extra-index-url https://ry-yoshida-dev.github.io/python-index/simple/
+pip install "open-vocabulary-classification[onnx]" --extra-index-url https://ry-yoshida-dev.github.io/python-index/simple/  # ONNX export and ONNX Runtime; use onnxruntime-gpu instead of onnxruntime for CUDA and TensorRT
+pip install "open-vocabulary-classification[onnx,triton]" --extra-index-url https://ry-yoshida-dev.github.io/python-index/simple/  # also the Triton Inference Server client
 ```
 
 ## Usage
