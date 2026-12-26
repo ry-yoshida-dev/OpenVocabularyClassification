@@ -24,9 +24,9 @@ dependencies = [
     "sentencepiece",
     "protobuf",
     "pyyaml",
-    "inference-engine @ git+https://github.com/ry-yoshida-dev/InferenceEngine.git@main",
+    "inference-engine @ git+https://github.com/ry-yoshida-dev/InferenceEngine.git@auto-refactoring",
     "dataclass-initializer @ git+https://github.com/ry-yoshida-dev/DataclassInitializer.git@v0.2.0",
-    "array-type @ git+https://github.com/ry-yoshida-dev/ArrayType.git@main",
+    "array-type @ git+https://github.com/ry-yoshida-dev/ArrayType.git@v0.1.0",
 ]
 
 [project.scripts]
@@ -37,8 +37,8 @@ Homepage = "https://github.com/ry-yoshida-dev/OpenVocabularyClassification"
 "Bug Tracker" = "https://github.com/ry-yoshida-dev/OpenVocabularyClassification/issues"
 
 [project.optional-dependencies]
-onnx = ["inference-engine[onnx] @ git+https://github.com/ry-yoshida-dev/InferenceEngine.git@main"]
-triton = ["inference-engine[triton] @ git+https://github.com/ry-yoshida-dev/InferenceEngine.git@main"]
+onnx = ["inference-engine[onnx] @ git+https://github.com/ry-yoshida-dev/InferenceEngine.git@auto-refactoring"]
+triton = ["inference-engine[triton] @ git+https://github.com/ry-yoshida-dev/InferenceEngine.git@auto-refactoring"]
 dev = ["open-vocabulary-classification[onnx,triton]", "pytest>=8.0", "types-PyYAML", "mypy", "basedpyright", "ruff"]
 
 [tool.setuptools.packages.find]

@@ -210,7 +210,7 @@ wheels = [
 [[package]]
 name = "array-type"
 version = "0.1.0"
-source = { git = "https://github.com/ry-yoshida-dev/ArrayType.git?rev=main#619a0297515cc297cee72c45f70ea758f739c52c" }
+source = { git = "https://github.com/ry-yoshida-dev/ArrayType.git?rev=v0.1.0#619a0297515cc297cee72c45f70ea758f739c52c" }
 dependencies = [
     { name = "numpy" },
 ]
@@ -931,7 +931,7 @@ wheels = [
 [[package]]
 name = "inference-engine"
 version = "0.1.0"
-source = { git = "https://github.com/ry-yoshida-dev/InferenceEngine.git?rev=main#ace243341e0e927a419b58f19ca3f3e383ba3476" }
+source = { git = "https://github.com/ry-yoshida-dev/InferenceEngine.git?rev=auto-refactoring#fd8787b6ed000f563814d078ca48fee00b6dce87" }
 dependencies = [
     { name = "numpy" },
     { name = "torch" },
@@ -1906,12 +1906,12 @@ triton = [
 
 [package.metadata]
 requires-dist = [
-    { name = "array-type", git = "https://github.com/ry-yoshida-dev/ArrayType.git?rev=main" },
+    { name = "array-type", git = "https://github.com/ry-yoshida-dev/ArrayType.git?rev=v0.1.0" },
     { name = "basedpyright", marker = "extra == 'dev'" },
     { name = "dataclass-initializer", git = "https://github.com/ry-yoshida-dev/DataclassInitializer.git?rev=v0.2.0" },
-    { name = "inference-engine", git = "https://github.com/ry-yoshida-dev/InferenceEngine.git?rev=main" },
-    { name = "inference-engine", extras = ["onnx"], marker = "extra == 'onnx'", git = "https://github.com/ry-yoshida-dev/InferenceEngine.git?rev=main" },
-    { name = "inference-engine", extras = ["triton"], marker = "extra == 'triton'", git = "https://github.com/ry-yoshida-dev/InferenceEngine.git?rev=main" },
+    { name = "inference-engine", git = "https://github.com/ry-yoshida-dev/InferenceEngine.git?rev=auto-refactoring" },
+    { name = "inference-engine", extras = ["onnx"], marker = "extra == 'onnx'", git = "https://github.com/ry-yoshida-dev/InferenceEngine.git?rev=auto-refactoring" },
+    { name = "inference-engine", extras = ["triton"], marker = "extra == 'triton'", git = "https://github.com/ry-yoshida-dev/InferenceEngine.git?rev=auto-refactoring" },
     { name = "mypy", marker = "extra == 'dev'" },
     { name = "numpy" },
     { name = "open-vocabulary-classification", extras = ["onnx", "triton"], marker = "extra == 'dev'" },
