@@ -25,8 +25,8 @@ class OnnxClassifierLoader:
         ----------
         settings : ClassifierSettings
             Export directory as ``weights_path``, with the backend and pooling it was exported with, and the
-            ``runtime`` it was exported for: with ``ONNX``, ``onnx_providers`` or else the providers of ``device`` run
-            the graphs; with ``TRITON``, the server at ``triton_url`` does, over ``triton_protocol``.
+            ``runtime`` it was exported for: with ``ONNX``, the accelerator of ``onnx_runtime`` runs the graphs on
+            ``device``; with ``TRITON``, the server at ``triton_url`` does, over ``triton_protocol``.
 
         Returns
         -------

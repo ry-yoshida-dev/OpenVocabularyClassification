@@ -130,6 +130,35 @@ class ConfigValues:
             mappings.append({str(entry_key): entry_value for entry_key, entry_value in entries.items()})
         return tuple(mappings)
 
+    def mapping(self, key: str) -> Mapping[str, object]:
+        """
+        Read a required mapping with string keys, e.g. a nested YAML object.
+
+        Parameters
+        ----------
+        key : str
+            Field name.
+
+        Returns
+        -------
+        Mapping[str, object]
+            Entries of the mapping.
+
+        Raises
+        ------
+        KeyError
+            If the key is missing.
+        TypeError
+            If the value is not a mapping with string keys.
+        """
+        value: object = self._required(key)
+        if not isinstance(value, Mapping):
+            raise TypeError(f"{key} must be a mapping. got {type(value).__name__}")
+        entries: Mapping[object, object] = cast(Mapping[object, object], value)
+        if not all(isinstance(entry_key, str) for entry_key in entries):
+            raise TypeError(f"{key} must have string keys. got {list(entries)}")
+        return {str(entry_key): entry_value for entry_key, entry_value in entries.items()}
+
     def integer(self, key: str, default: int) -> int:
         """
         Read an optional integer; booleans are rejected.
