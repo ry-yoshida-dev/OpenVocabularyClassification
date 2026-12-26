@@ -9,7 +9,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-15T02:39:13.880058Z"
+exclude-newer = "2026-12-19T11:09:12.679466Z"
 exclude-newer-span = "P7D"
 
 [[package]]
@@ -504,6 +504,14 @@ nvtx = [
 ]
 
 [[package]]
+name = "dataclass-initializer"
+version = "0.1.0"
+source = { git = "https://github.com/ry-yoshida-dev/DataclassInitializer.git#098d2020553ee63033df2eb523317ad6cd03c73c" }
+dependencies = [
+    { name = "omegaconf" },
+]
+
+[[package]]
 name = "filelock"
 version = "4.3.3"
 source = { registry = "https://pypi.org/simple" }
@@ -922,8 +930,8 @@ wheels = [
 
 [[package]]
 name = "inference-engine"
-version = "0.0.1"
-source = { git = "https://github.com/ry-yoshida-dev/InferenceEngine.git#5a1d81e2644889caa369d024c1a4508bad4d9ede" }
+version = "0.1.0"
+source = { git = "https://github.com/ry-yoshida-dev/InferenceEngine.git#f98f8dc137ae2719dfafc2884833dc054bebe583" }
 dependencies = [
     { name = "numpy" },
     { name = "torch" },
@@ -1760,6 +1768,18 @@ wheels = [
 ]
 
 [[package]]
+name = "omegaconf"
+version = "2.4.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pyyaml" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/cc/10/1cabf3188a4d9684a06568c7fd76f9536eede625733c8399cf1f5337b83e/omegaconf-2.4.0.tar.gz", hash = "sha256:7e219a70bea371da250285b9c01c7db027bc421722799c2cc4ff14bc4a2a753b", size = 3544508, upload-time = "2026-10-09T12:44:02.326Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/4f/bd/0d9f8247b0819385213d09564eda5c52d3673313c2414d51f72883ec24cd/omegaconf-2.4.0-py3-none-any.whl", hash = "sha256:f141a664c777582405e3cc6e0545ecc79429e79f844995b1a6e71c35946a025c", size = 254152, upload-time = "2026-10-09T12:43:59.764Z" },
+]
+
+[[package]]
 name = "onnx"
 version = "1.23.2"
 source = { registry = "https://pypi.org/simple" }
@@ -1857,6 +1877,7 @@ version = "0.0.1"
 source = { editable = "." }
 dependencies = [
     { name = "array-type" },
+    { name = "dataclass-initializer" },
     { name = "inference-engine" },
     { name = "numpy" },
     { name = "pillow" },
@@ -1887,6 +1908,7 @@ triton = [
 requires-dist = [
     { name = "array-type", git = "https://github.com/ry-yoshida-dev/ArrayType.git?rev=9000dfb88da405c2bff976895afdfff6a76096b4" },
     { name = "basedpyright", marker = "extra == 'dev'" },
+    { name = "dataclass-initializer", git = "https://github.com/ry-yoshida-dev/DataclassInitializer.git" },
     { name = "inference-engine", git = "https://github.com/ry-yoshida-dev/InferenceEngine.git" },
     { name = "inference-engine", extras = ["onnx"], marker = "extra == 'onnx'", git = "https://github.com/ry-yoshida-dev/InferenceEngine.git" },
     { name = "inference-engine", extras = ["triton"], marker = "extra == 'triton'", git = "https://github.com/ry-yoshida-dev/InferenceEngine.git" },

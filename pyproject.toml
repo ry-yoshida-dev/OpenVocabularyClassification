@@ -25,6 +25,7 @@ dependencies = [
     "protobuf",
     "pyyaml",
     "inference-engine @ git+https://github.com/ry-yoshida-dev/InferenceEngine.git",
+    "dataclass-initializer @ git+https://github.com/ry-yoshida-dev/DataclassInitializer.git",
     "array-type @ git+https://github.com/ry-yoshida-dev/ArrayType.git@9000dfb88da405c2bff976895afdfff6a76096b4",
 ]
 

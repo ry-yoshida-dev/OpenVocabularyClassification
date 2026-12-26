@@ -3,7 +3,8 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from inference_engine import Device, OnnxExecutionProvider, Precision, RuntimeKind, RuntimeSettings, TritonProtocol
+from dataclass_initializer import DataclassInitializer
+from inference_engine import Device, OnnxRuntimeOptions, Precision, RuntimeKind, RuntimeSettings, TritonProtocol
 
 from ..options import AggregationStep, ClassifierBackend, ImageFit, ImagePooling, PromptAggregation
 from ..prompt import TextTemplates
@@ -22,7 +23,7 @@ class ClassifierSettings(RuntimeSettings):
 
     The fields map one-to-one onto the ``classifier`` section of the YAML presets in this package (enums written by
     value), read by ``from_mapping`` or ``PresetCatalog``. ``device``, ``precision``, ``runtime``,
-    ``onnx_providers``, ``triton_url`` and ``triton_protocol`` are the fields of ``RuntimeSettings``, ``runtime``
+    ``onnx_runtime``, ``triton_url`` and ``triton_protocol`` are the fields of ``RuntimeSettings``, ``runtime``
     running the towers; embeddings and logits are always returned in float64, whatever the precision of the model.
 
     Attributes
@@ -78,8 +79,9 @@ class ClassifierSettings(RuntimeSettings):
         """
         Build settings from plain values, e.g. the ``classifier`` section of a parsed YAML or JSON document.
 
-        Enums are given by value (``backend: siglip``), ``text_templates`` as a list and ``aggregation`` as a list of
-        steps with ``unit``, ``timing`` and ``method``; omitted optional fields take their defaults.
+        Enums are given by value (``backend: siglip``), ``text_templates`` as a list, ``aggregation`` as a list of
+        steps with ``unit``, ``timing`` and ``method``, and ``onnx_runtime`` as a mapping of the fields of
+        ``OnnxRuntimeOptions``, built by ``DataclassInitializer``; omitted optional fields take their defaults.
 
         Parameters
         ----------
@@ -98,7 +100,7 @@ class ClassifierSettings(RuntimeSettings):
         TypeError
             If a value has the wrong type.
         ValueError
-            If an enum value is unknown or the settings are invalid.
+            If an enum value is unknown, ``onnx_runtime`` has an unknown key, or the settings are invalid.
         """
         config_values: ConfigValues = ConfigValues(values)
         config_values.validate_keys(frozenset(field.name for field in fields(cls)))
@@ -122,9 +124,9 @@ class ClassifierSettings(RuntimeSettings):
             batch_size=config_values.integer("batch_size", required.batch_size),
             device=config_values.member("device", Device, required.device),
             precision=config_values.member("precision", Precision, required.precision),
-            onnx_providers=tuple(
-                OnnxExecutionProvider(name) for name in config_values.texts("onnx_providers", required.onnx_providers)
-            ),
+            onnx_runtime=DataclassInitializer.build(OnnxRuntimeOptions, config_values.mapping("onnx_runtime"))
+            if "onnx_runtime" in values
+            else required.onnx_runtime,
             triton_url=config_values.text("triton_url") if "triton_url" in values else required.triton_url,
             triton_protocol=config_values.member("triton_protocol", TritonProtocol, required.triton_protocol),
         )

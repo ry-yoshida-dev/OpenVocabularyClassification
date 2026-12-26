@@ -153,7 +153,7 @@ def test_settings_read_and_check_the_triton_options(checkpoint_directory: Path) 
     assert (settings.triton_url, settings.triton_protocol) == ("localhost:8001", TritonProtocol.GRPC)
     with pytest.raises(ValueError, match="triton_url"):
         dataclasses.replace(settings, triton_url=" ")
-    with pytest.raises(ValueError, match="float32 only"):
+    with pytest.raises(ValueError, match="needs precision float32"):
         dataclasses.replace(settings, runtime=RuntimeKind.TRITON, precision=Precision.BFLOAT16)
 
 
