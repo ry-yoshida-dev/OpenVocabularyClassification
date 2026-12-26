@@ -23,7 +23,7 @@ open-vocabulary-classify images/ --recursive --preset siglip/v2_so400m_patch14_3
 open-vocabulary-classify shelf/ --preset siglip/v2_base_patch16_224 --classes "my mug:mug,@refs/my_mug/" cup
 open-vocabulary-classify images/ --weights exports/clip_b16 --backend clip --runtime onnx --classes cat dog
 open-vocabulary-classify images/ --weights exports/clip_b16 --backend clip --runtime onnx \
-    --onnx-providers TensorrtExecutionProvider CUDAExecutionProvider CPUExecutionProvider --classes cat dog
+    --device cuda --onnx-accelerator tensorrt --tensorrt-fp16 --tensorrt-engine-cache trt_engines --classes cat dog
 open-vocabulary-classify images/ --weights exports/clip_b16_triton --backend clip --runtime triton \
     --triton-url localhost:8001 --triton-protocol grpc --classes cat dog
 ```

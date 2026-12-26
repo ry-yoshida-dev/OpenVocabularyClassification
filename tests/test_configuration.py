@@ -1,4 +1,4 @@
-from dataclasses import fields
+from dataclasses import asdict, fields
 from pathlib import Path
 from typing import cast
 
@@ -16,6 +16,7 @@ from open_vocabulary_classification import (
     Device,
     ImageFit,
     ImagePooling,
+    OnnxRuntimeOptions,
     Precision,
     PresetCatalog,
     PromptAggregation,
@@ -43,6 +44,9 @@ def test_preset_loads_every_field(path: Path) -> None:
     assert settings.backend.value == path.parent.name
     assert settings.image_pooling is settings.backend.trained_image_pooling
     assert settings == PresetCatalog.load_file(path)
+    # Every ONNX Runtime option is written out at its default, so overrides of any of them need no new key.
+    assert cast(dict[str, object], section)["onnx_runtime"] == asdict(OnnxRuntimeOptions())
+    assert settings.onnx_runtime == OnnxRuntimeOptions()
 
 
 def test_unknown_preset_raises() -> None:

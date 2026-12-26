@@ -244,6 +244,26 @@ def test_visual_queries_from_the_command_line(checkpoint_directory: Path, image_
         (["image.png", "--classes", "cat", "--preset", "clip/openai_vit_b16", "--tile-grid", "1"], "grid_size"),
         (["image.png", "--classes", "cat", "cat", "--preset", "clip/openai_vit_b16"], "more than once"),
         (
+            [
+                "image.png",
+                "--classes",
+                "cat",
+                "--preset",
+                "clip/openai_vit_b16",
+                "--runtime",
+                "onnx",
+                "--device",
+                "cpu",
+                "--onnx-accelerator",
+                "tensorrt",
+            ],
+            "accelerator tensorrt cannot run on device cpu",
+        ),
+        (
+            ["image.png", "--classes", "cat", "--preset", "clip/openai_vit_b16", "--tensorrt-engine-cache", " "],
+            "engine_cache_directory",
+        ),
+        (
             ["image.png", "--classes", "cat", "--preset", "clip/openai_vit_b16", "--aggregation", "template"],
             "unit:timing",
         ),
@@ -307,7 +327,10 @@ def test_onnx_runtime_classifies_like_pytorch(
     expected: list[list[tuple[str, float]]] = classifications_of(
         run([*arguments, *siglip_arguments(checkpoint_directory)])
     )
-    onnx_arguments: list[str] = ["--weights", str(export_directory), "--backend", "siglip", "--runtime", "onnx"]
+    onnx_arguments: list[str] = [
+        *("--weights", str(export_directory), "--backend", "siglip", "--runtime", "onnx"),
+        *("--onnx-accelerator", "cpu", "--tensorrt-fp16", "--tensorrt-engine-cache", str(tmp_path / "engines")),
+    ]
     common_arguments: list[str] = ["--device", "cpu", "--templates", "{}", "--format", "jsonl"]
     images: list[list[tuple[str, float]]] = classifications_of(run([*arguments, *onnx_arguments, *common_arguments]))
     assert [[name for name, _ in entries] for entries in images] == [
