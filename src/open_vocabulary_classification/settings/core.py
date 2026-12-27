@@ -205,7 +205,7 @@ class ClassifierSettings(RuntimeSettings):
             Directory to write; created when missing, and files of an earlier export are overwritten.
         model_name_prefix : str | None
             Prefix of the two model names (``<prefix>_image_encoder`` and ``<prefix>_text_encoder``); None takes the
-            last component of ``weights_path``.
+            last component of ``weights_path``, without the suffix of a local file.
         config : TritonModelConfig | None
             Server-side batching, instances and TensorRT of both models; None runs every request as sent with ONNX
             Runtime.
