@@ -19,6 +19,7 @@ from open_vocabulary_classification import (
     Precision,
     Prompt,
     RuntimeKind,
+    RuntimeSettings,
     TensorRTOptions,
     TextQuery,
     VisualQuery,
@@ -54,12 +55,16 @@ def torch_settings(checkpoint_directory: Path, name: str, image_pooling: ImagePo
         weights_path=str(checkpoint_directory / name),
         image_pooling=image_pooling,
         image_fit=ImageFit.NATIVE,
-        device=Device.CPU,
+        execution=RuntimeSettings(device=Device.CPU),
     )
 
 
 def onnx_settings(settings: ClassifierSettings, export_directory: Path) -> ClassifierSettings:
-    return dataclasses.replace(settings, weights_path=str(export_directory), runtime=RuntimeKind.ONNX)
+    return dataclasses.replace(
+        settings,
+        weights_path=str(export_directory),
+        execution=dataclasses.replace(settings.execution, runtime=RuntimeKind.ONNX),
+    )
 
 
 @pytest.fixture(scope="module")
@@ -139,8 +144,9 @@ def test_another_backend_than_the_export_raises(
 
 def test_onnx_runtime_runs_in_float32_only(checkpoint_directory: Path, tmp_path: Path) -> None:
     settings: ClassifierSettings = torch_settings(checkpoint_directory, "clip", ImagePooling.CLASS_TOKEN)
+    exported: ClassifierSettings = onnx_settings(settings, tmp_path)
     with pytest.raises(ValueError, match="needs precision float32"):
-        dataclasses.replace(onnx_settings(settings, tmp_path), precision=Precision.BFLOAT16)
+        dataclasses.replace(exported, execution=dataclasses.replace(exported.execution, precision=Precision.BFLOAT16))
 
 
 def test_directory_without_export_raises(checkpoint_directory: Path, tmp_path: Path) -> None:
@@ -153,9 +159,12 @@ def test_onnx_accelerator_runs_the_graphs(
     checkpoint_directory: Path, exports: dict[tuple[str, ImagePooling], Path]
 ) -> None:
     settings: ClassifierSettings = torch_settings(checkpoint_directory, "clip", ImagePooling.CLASS_TOKEN)
+    exported: ClassifierSettings = onnx_settings(settings, exports["clip", ImagePooling.CLASS_TOKEN])
     classifier: OpenVocabularyClassifier = dataclasses.replace(
-        onnx_settings(settings, exports["clip", ImagePooling.CLASS_TOKEN]),
-        onnx_runtime=OnnxRuntimeOptions(accelerator=OnnxAccelerator.CPU),
+        exported,
+        execution=dataclasses.replace(
+            exported.execution, onnx_runtime=OnnxRuntimeOptions(accelerator=OnnxAccelerator.CPU)
+        ),
     ).build()
     np.testing.assert_allclose(
         classifier.embed_texts(CLASS_NAMES), settings.build().embed_texts(CLASS_NAMES), atol=1e-5
@@ -163,10 +172,7 @@ def test_onnx_accelerator_runs_the_graphs(
 
 
 def test_settings_read_and_check_the_onnx_runtime(checkpoint_directory: Path) -> None:
-    values: dict[str, object] = {
-        "backend": "clip",
-        "weights_path": str(checkpoint_directory / "clip"),
-        "image_pooling": "class_token",
+    execution: dict[str, object] = {
         "device": "cuda",
         "runtime": "onnx",
         "onnx_runtime": {
@@ -175,20 +181,27 @@ def test_settings_read_and_check_the_onnx_runtime(checkpoint_directory: Path) ->
             "cuda": {"memory_limit_bytes": 2**31},
         },
     }
+    values: dict[str, object] = {
+        "backend": "clip",
+        "weights_path": str(checkpoint_directory / "clip"),
+        "image_pooling": "class_token",
+        "execution": execution,
+    }
     settings: ClassifierSettings = ClassifierSettings.from_mapping(values)
-    assert settings.onnx_runtime == OnnxRuntimeOptions(
+    assert settings.execution.onnx_runtime == OnnxRuntimeOptions(
         accelerator=OnnxAccelerator.TENSORRT,
         tensorrt=TensorRTOptions(is_fp16_enabled=True, engine_cache_directory="trt_engines"),
         cuda=CudaOptions(memory_limit_bytes=2**31),
     )
-    assert ClassifierSettings.from_mapping({**values, "runtime": "pytorch", "onnx_runtime": {}}).onnx_runtime == (
-        OnnxRuntimeOptions()
-    )
+    defaults: ClassifierSettings = ClassifierSettings.from_mapping({**values, "execution": {"onnx_runtime": {}}})
+    assert defaults.execution.onnx_runtime == OnnxRuntimeOptions()
     with pytest.raises(ValueError, match="accelerator tensorrt cannot run on device cpu"):
-        ClassifierSettings.from_mapping({**values, "device": "cpu"})
+        ClassifierSettings.from_mapping({**values, "execution": {**execution, "device": "cpu"}})
     with pytest.raises(ValueError, match="npu"):
-        ClassifierSettings.from_mapping({**values, "onnx_runtime": {"accelerator": "npu"}})
+        ClassifierSettings.from_mapping({**values, "execution": {"onnx_runtime": {"accelerator": "npu"}}})
     with pytest.raises(ValueError, match="Unexpected keys"):
-        ClassifierSettings.from_mapping({**values, "onnx_runtime": {"providers": ["CPUExecutionProvider"]}})
-    with pytest.raises(TypeError, match="onnx_runtime must be a mapping"):
-        ClassifierSettings.from_mapping({**values, "onnx_runtime": ["CPUExecutionProvider"]})
+        ClassifierSettings.from_mapping({**values, "execution": {"onnx_runtime": {"providers": ["CPU"]}}})
+    with pytest.raises(TypeError):
+        ClassifierSettings.from_mapping({**values, "execution": {"onnx_runtime": ["CPUExecutionProvider"]}})
+    with pytest.raises(TypeError, match="execution must be a mapping"):
+        ClassifierSettings.from_mapping({**values, "execution": "onnx"})

@@ -12,6 +12,7 @@ from inference_engine import (
     OnnxRuntimeOptions,
     Precision,
     RuntimeKind,
+    RuntimeSettings,
     TensorRTOptions,
     TritonProtocol,
 )
@@ -289,6 +290,7 @@ class ClassifyCommand:
                 image_pooling=backend.trained_image_pooling,
                 text_templates=cls.DEFAULT_TEMPLATES,
             )
+        execution: RuntimeSettings = base.execution
         return replace(
             base,
             image_pooling=base.image_pooling if namespace.pooling is None else namespace.pooling,
@@ -297,13 +299,18 @@ class ClassifyCommand:
             aggregation=base.aggregation
             if namespace.aggregation is None
             else cls._aggregation(parser, namespace.aggregation),
-            batch_size=base.batch_size if namespace.batch_size is None else namespace.batch_size,
-            runtime=base.runtime if namespace.runtime is None else namespace.runtime,
-            device=base.device if namespace.device is None else namespace.device,
-            precision=base.precision if namespace.precision is None else namespace.precision,
-            onnx_runtime=cls._onnx_runtime(base.onnx_runtime, namespace),
-            triton_url=base.triton_url if namespace.triton_url is None else namespace.triton_url,
-            triton_protocol=base.triton_protocol if namespace.triton_protocol is None else namespace.triton_protocol,
+            execution=replace(
+                execution,
+                device=execution.device if namespace.device is None else namespace.device,
+                precision=execution.precision if namespace.precision is None else namespace.precision,
+                batch_size=execution.batch_size if namespace.batch_size is None else namespace.batch_size,
+                runtime=execution.runtime if namespace.runtime is None else namespace.runtime,
+                onnx_runtime=cls._onnx_runtime(execution.onnx_runtime, namespace),
+                triton_url=execution.triton_url if namespace.triton_url is None else namespace.triton_url,
+                triton_protocol=execution.triton_protocol
+                if namespace.triton_protocol is None
+                else namespace.triton_protocol,
+            ),
         )
 
     @staticmethod

@@ -20,6 +20,7 @@ from open_vocabulary_classification import (
     Precision,
     PresetCatalog,
     PromptAggregation,
+    RuntimeSettings,
     ScoreActivation,
     TextTemplates,
 )
@@ -45,8 +46,11 @@ def test_preset_loads_every_field(path: Path) -> None:
     assert settings.image_pooling is settings.backend.trained_image_pooling
     assert settings == PresetCatalog.load_file(path)
     # Every ONNX Runtime option is written out at its default, so overrides of any of them need no new key.
-    assert cast(dict[str, object], section)["onnx_runtime"] == asdict(OnnxRuntimeOptions())
-    assert settings.onnx_runtime == OnnxRuntimeOptions()
+    execution: object = cast(dict[str, object], section)["execution"]
+    assert isinstance(execution, dict)
+    assert set(cast(dict[str, object], execution)) == {field.name for field in fields(RuntimeSettings)}
+    assert cast(dict[str, object], execution)["onnx_runtime"] == asdict(OnnxRuntimeOptions())
+    assert settings.execution.onnx_runtime == OnnxRuntimeOptions()
 
 
 def test_unknown_preset_raises() -> None:
@@ -72,15 +76,20 @@ def test_malformed_settings_files_raise(tmp_path: Path, document: str, error: ty
 
 def test_from_mapping_fills_defaults() -> None:
     settings: ClassifierSettings = ClassifierSettings.from_mapping(
-        {"backend": "siglip", "weights_path": "siglip", "image_pooling": "patch_mean", "precision": "bfloat16"}
+        {
+            "backend": "siglip",
+            "weights_path": "siglip",
+            "image_pooling": "patch_mean",
+            "execution": {"precision": "bfloat16"},
+        }
     )
     assert settings == ClassifierSettings(
         backend=ClassifierBackend.SIGLIP,
         weights_path="siglip",
         image_pooling=ImagePooling.PATCH_MEAN,
-        precision=Precision.BFLOAT16,
+        execution=RuntimeSettings(precision=Precision.BFLOAT16),
     )
-    assert settings.device is Device.AUTO
+    assert settings.execution.device is Device.AUTO
     assert settings.image_fit is ImageFit.LETTERBOX
 
 
@@ -103,8 +112,18 @@ def test_from_mapping_reads_image_fit() -> None:
         ({"backend": "vit", "weights_path": "clip", "image_pooling": "class_token"}, ValueError, "backend must be one"),
         ({"backend": "clip", "weights_path": 3, "image_pooling": "class_token"}, TypeError, "weights_path"),
         (
-            {"backend": "clip", "weights_path": "clip", "image_pooling": "class_token", "batch_size": True},
+            {
+                "backend": "clip",
+                "weights_path": "clip",
+                "image_pooling": "class_token",
+                "execution": {"batch_size": True},
+            },
             TypeError,
+            "batch_size",
+        ),
+        (
+            {"backend": "clip", "weights_path": "clip", "image_pooling": "class_token", "batch_size": 8},
+            KeyError,
             "batch_size",
         ),
         (
@@ -141,7 +160,10 @@ def test_backend_capabilities() -> None:
 def test_invalid_settings_raise() -> None:
     with pytest.raises(ValueError, match="batch_size"):
         ClassifierSettings(
-            backend=ClassifierBackend.CLIP, weights_path="clip", image_pooling=ImagePooling.CLASS_TOKEN, batch_size=0
+            backend=ClassifierBackend.CLIP,
+            weights_path="clip",
+            image_pooling=ImagePooling.CLASS_TOKEN,
+            execution=RuntimeSettings(batch_size=0),
         )
     with pytest.raises(ValueError, match="weights_path"):
         ClassifierSettings(backend=ClassifierBackend.CLIP, weights_path=" ", image_pooling=ImagePooling.CLASS_TOKEN)

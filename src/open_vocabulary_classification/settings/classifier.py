@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dataclass_initializer import DataclassInitializer
-from inference_engine import Device, OnnxRuntimeOptions, Precision, RuntimeKind, RuntimeSettings, TritonProtocol
+from inference_engine import RuntimeSettings
 
 from ..options import AggregationStep, ClassifierBackend, ImageFit, ImagePooling, PromptAggregation
 from ..prompt import TextTemplates
@@ -18,22 +18,21 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True, kw_only=True)
-class ClassifierSettings(RuntimeSettings):
+class ClassifierSettings:
     """
     Everything needed to load and run a classifier, identical for every backend.
 
     The fields map one-to-one onto the ``classifier`` section of the YAML presets in this package (enums written by
-    value), read by ``from_mapping`` or ``PresetCatalog``. ``device``, ``precision``, ``runtime``,
-    ``onnx_runtime``, ``triton_url`` and ``triton_protocol`` are the fields of ``RuntimeSettings``, ``runtime``
-    running the encoders; embeddings and logits are always returned in float64, whatever the precision of the model.
+    value), read by ``from_mapping`` or ``PresetCatalog``. Embeddings and logits are always returned in float64,
+    whatever the precision of the model.
 
     Attributes
     ----------
     backend : ClassifierBackend
         Classifier family able to load ``weights_path``.
     weights_path : str
-        Hugging Face Hub model id or local checkpoint directory; with ``runtime`` ``ONNX`` or ``TRITON``, a directory
-        written by ``export`` for that runtime.
+        Hugging Face Hub model id or local checkpoint directory; with ``execution.runtime`` ``ONNX`` or ``TRITON``, a
+        directory written by ``export`` for that runtime.
     image_pooling : ImagePooling
         How the vision tokens are pooled into the image embedding; one of ``backend.supported_image_poolings``.
     image_fit : ImageFit
@@ -44,14 +43,14 @@ class ClassifierSettings(RuntimeSettings):
         Steps turning the embeddings of every class, one per prompt and template, into its candidates, of which a
         class scores its best; by default the templates of each prompt are ensembled into one embedding and each class
         takes its best prompt.
-    batch_size : int
-        Number of images per forward pass.
+    execution : RuntimeSettings
+        How the encoders run, whatever the model: device, precision, images per forward pass, and PyTorch, ONNX Runtime
+        or Triton.
 
     Raises
     ------
     ValueError
-        If ``weights_path`` is blank, ``batch_size`` is not positive, the backend does not offer ``image_pooling``,
-        a text template is invalid, or a field of ``RuntimeSettings`` is invalid.
+        If ``weights_path`` is blank, the backend does not offer ``image_pooling``, or a text template is invalid.
     """
 
     backend: ClassifierBackend
@@ -60,20 +59,17 @@ class ClassifierSettings(RuntimeSettings):
     image_fit: ImageFit = ImageFit.LETTERBOX
     text_templates: tuple[str, ...] = ("{}",)
     aggregation: PromptAggregation = field(default_factory=PromptAggregation)
-    batch_size: int = 8
+    execution: RuntimeSettings = field(default_factory=RuntimeSettings)
 
     def __post_init__(self) -> None:
         if not self.weights_path.strip():
             raise ValueError("weights_path must not be blank.")
-        if self.batch_size <= 0:
-            raise ValueError(f"batch_size must be positive. got {self.batch_size}")
         if self.image_pooling not in self.backend.supported_image_poolings:
             raise ValueError(
                 f"{self.backend} does not offer {self.image_pooling} pooling. "
                 + f"supported: {sorted(pooling.value for pooling in self.backend.supported_image_poolings)}"
             )
         TextTemplates(self.text_templates)
-        super().__post_init__()
 
     @classmethod
     def from_mapping(cls, values: Mapping[str, object]) -> "ClassifierSettings":
@@ -81,8 +77,8 @@ class ClassifierSettings(RuntimeSettings):
         Build settings from plain values, e.g. the ``classifier`` section of a parsed YAML or JSON document.
 
         Enums are given by value (``backend: siglip``), ``text_templates`` as a list, ``aggregation`` as a list of
-        steps with ``unit``, ``timing`` and ``method``, and ``onnx_runtime`` as a mapping of the fields of
-        ``OnnxRuntimeOptions``, built by ``DataclassInitializer``; omitted optional fields take their defaults.
+        steps with ``unit``, ``timing`` and ``method``, and ``execution`` as a mapping of the fields of
+        ``RuntimeSettings``, built by ``DataclassInitializer``; omitted optional fields take their defaults.
 
         Parameters
         ----------
@@ -101,7 +97,7 @@ class ClassifierSettings(RuntimeSettings):
         TypeError
             If a value has the wrong type.
         ValueError
-            If an enum value is unknown, ``onnx_runtime`` has an unknown key, or the settings are invalid.
+            If an enum value is unknown, ``execution`` has an unknown key, or the settings are invalid.
         """
         config_values: ConfigValues = ConfigValues(values)
         config_values.validate_keys(frozenset(field.name for field in fields(cls)))
@@ -114,7 +110,6 @@ class ClassifierSettings(RuntimeSettings):
             backend=required.backend,
             weights_path=required.weights_path,
             image_pooling=required.image_pooling,
-            runtime=config_values.member("runtime", RuntimeKind, required.runtime),
             image_fit=config_values.member("image_fit", ImageFit, required.image_fit),
             text_templates=config_values.texts("text_templates", required.text_templates),
             aggregation=PromptAggregation.of(
@@ -122,15 +117,16 @@ class ClassifierSettings(RuntimeSettings):
             )
             if "aggregation" in values
             else required.aggregation,
-            batch_size=config_values.integer("batch_size", required.batch_size),
-            device=config_values.member("device", Device, required.device),
-            precision=config_values.member("precision", Precision, required.precision),
-            onnx_runtime=DataclassInitializer.build(OnnxRuntimeOptions, config_values.mapping("onnx_runtime"))
-            if "onnx_runtime" in values
-            else required.onnx_runtime,
-            triton_url=config_values.text("triton_url") if "triton_url" in values else required.triton_url,
-            triton_protocol=config_values.member("triton_protocol", TritonProtocol, required.triton_protocol),
+            execution=cls._execution(config_values.mapping("execution"))
+            if "execution" in values
+            else required.execution,
         )
+
+    @staticmethod
+    def _execution(values: Mapping[str, object]) -> RuntimeSettings:
+        # Refuses booleans, which DataclassInitializer takes for integers.
+        ConfigValues(values).integer("batch_size", RuntimeSettings.batch_size)
+        return DataclassInitializer.build(RuntimeSettings, values)
 
     def encoder_settings(self) -> "EncoderSettings":
         """
@@ -139,7 +135,7 @@ class ClassifierSettings(RuntimeSettings):
         Returns
         -------
         EncoderSettings
-            The same weights, pooling, batch size and runtime, returning no local features. As ``transformers`` does,
+            The same weights, pooling and ``execution``, returning no local features. As ``transformers`` does,
             weights published without safetensors are read from their pickle, unpickling tensors only.
         """
         # Imported here because it loads PyTorch and transformers, which settings do not need.
@@ -151,15 +147,7 @@ class ClassifierSettings(RuntimeSettings):
             features=FeatureSettings(
                 is_local_included=False, is_patch_mean_embedded=self.image_pooling is ImagePooling.PATCH_MEAN
             ),
-            execution=RuntimeSettings(
-                device=self.device,
-                precision=self.precision,
-                batch_size=self.batch_size,
-                runtime=self.runtime,
-                onnx_runtime=self.onnx_runtime,
-                triton_url=self.triton_url,
-                triton_protocol=self.triton_protocol,
-            ),
+            execution=self.execution,
         )
 
     def build(self) -> "OpenVocabularyClassifier":
@@ -174,7 +162,7 @@ class ClassifierSettings(RuntimeSettings):
         Raises
         ------
         FileNotFoundError
-            If ``runtime`` is ``ONNX`` or ``TRITON`` and ``weights_path`` is not an export directory.
+            If ``execution.runtime`` is ``ONNX`` or ``TRITON`` and ``weights_path`` is not an export directory.
         ValueError
             If the checkpoint has an architecture of another backend, or an export was made for another backend,
             pooling or runtime.
@@ -196,10 +184,10 @@ class ClassifierSettings(RuntimeSettings):
         """
         Export the image and text encoders of the checkpoint for ONNX Runtime or a Triton server.
 
-        The graphs are exported in float32 from the CPU, whatever ``device`` and ``precision`` say, with the pooling of
-        these settings baked in; the processor and the logit scale and bias are saved next to them. Settings naming
-        ``directory`` as ``weights_path``, with the ``runtime`` it was exported for, load it. Exporting needs the
-        ``onnx`` extra.
+        The graphs are exported in float32 from the CPU, whatever ``execution`` says, with the pooling of these
+        settings baked in; the processor and the logit scale and bias are saved next to them. Settings naming
+        ``directory`` as ``weights_path``, with the ``execution.runtime`` it was exported for, load it. Exporting needs
+        the ``onnx`` extra.
 
         Parameters
         ----------
@@ -208,13 +196,13 @@ class ClassifierSettings(RuntimeSettings):
         export_settings : OnnxExportSettings | None
             Runtime, names and serving options of the Triton models, and operator set; None writes files for ONNX
             Runtime. With ``TRITON``, serve ``directory/model_repository``; a positive ``max_batch_size`` must be at
-            least ``batch_size`` and the number of texts embedded at once.
+            least ``execution.batch_size`` and the number of texts embedded at once.
 
         Raises
         ------
         ValueError
-            If ``runtime`` is not ``PYTORCH``, the architecture cannot be exported (SigLIP 2 NaFlex), or the Triton
-            model names are not valid directory names.
+            If ``execution.runtime`` is not ``PYTORCH``, the architecture cannot be exported (SigLIP 2 NaFlex), or the
+            Triton model names are not valid directory names.
         """
         from image_encoding import EncoderExporter
 

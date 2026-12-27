@@ -20,6 +20,7 @@ from open_vocabulary_classification import (
     Precision,
     Prompt,
     RuntimeKind,
+    RuntimeSettings,
     TritonModelConfig,
     TritonProtocol,
 )
@@ -48,7 +49,7 @@ def torch_settings(checkpoint_directory: Path) -> ClassifierSettings:
         weights_path=str(checkpoint_directory / "siglip"),
         image_pooling=ImagePooling.ATTENTION,
         image_fit=ImageFit.NATIVE,
-        device=Device.CPU,
+        execution=RuntimeSettings(device=Device.CPU),
     )
 
 
@@ -58,9 +59,9 @@ def triton_settings(
     return dataclasses.replace(
         settings,
         weights_path=str(export_directory),
-        runtime=RuntimeKind.TRITON,
-        triton_url=URL,
-        triton_protocol=protocol,
+        execution=dataclasses.replace(
+            settings.execution, runtime=RuntimeKind.TRITON, triton_url=URL, triton_protocol=protocol
+        ),
     )
 
 
@@ -133,7 +134,11 @@ def test_exports_load_with_their_own_runtime_only(
 ) -> None:
     settings: ClassifierSettings = torch_settings(checkpoint_directory)
     with pytest.raises(ValueError, match="exported for runtime triton, not onnx"):
-        dataclasses.replace(settings, weights_path=str(triton_export), runtime=RuntimeKind.ONNX).build()
+        dataclasses.replace(
+            settings,
+            weights_path=str(triton_export),
+            execution=dataclasses.replace(settings.execution, runtime=RuntimeKind.ONNX),
+        ).build()
     settings.export(tmp_path)
     serve(monkeypatch, tmp_path, TritonProtocol.HTTP)
     with pytest.raises(ValueError, match="exported for runtime onnx, not triton"):
@@ -145,15 +150,20 @@ def test_settings_read_and_check_the_triton_options(checkpoint_directory: Path) 
         "backend": "siglip",
         "weights_path": str(checkpoint_directory / "siglip"),
         "image_pooling": "attention",
-        "triton_url": "localhost:8001",
-        "triton_protocol": "grpc",
+        "execution": {"triton_url": "localhost:8001", "triton_protocol": "grpc"},
     }
     settings: ClassifierSettings = ClassifierSettings.from_mapping(values)
-    assert (settings.triton_url, settings.triton_protocol) == ("localhost:8001", TritonProtocol.GRPC)
+    assert (settings.execution.triton_url, settings.execution.triton_protocol) == (
+        "localhost:8001",
+        TritonProtocol.GRPC,
+    )
     with pytest.raises(ValueError, match="triton_url"):
-        dataclasses.replace(settings, triton_url=" ")
+        dataclasses.replace(settings, execution=dataclasses.replace(settings.execution, triton_url=" "))
     with pytest.raises(ValueError, match="needs precision float32"):
-        dataclasses.replace(settings, runtime=RuntimeKind.TRITON, precision=Precision.BFLOAT16)
+        dataclasses.replace(
+            settings,
+            execution=dataclasses.replace(settings.execution, runtime=RuntimeKind.TRITON, precision=Precision.BFLOAT16),
+        )
 
 
 def classify(arguments: list[str]) -> list[tuple[str, float]]:

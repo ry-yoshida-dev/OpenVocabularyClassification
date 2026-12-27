@@ -22,5 +22,7 @@ PresetCatalog.names(ClassifierBackend.CLIP)  # ("laion_vit_b32", ...)
 settings = ClassifierSettings.from_mapping(
     {"backend": "clip", "weights_path": "openai/clip-vit-base-patch16", "image_pooling": "class_token"}
 )
-classifier = dataclasses.replace(settings, precision=Precision.BFLOAT16).build()
+classifier = dataclasses.replace(
+    settings, execution=dataclasses.replace(settings.execution, precision=Precision.BFLOAT16)
+).build()
 ```

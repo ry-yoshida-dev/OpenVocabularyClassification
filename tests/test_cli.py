@@ -16,6 +16,7 @@ from open_vocabulary_classification import (
     OpenVocabularyClassifier,
     PresetCatalog,
     Prompt,
+    RuntimeSettings,
     TextQuery,
     VisualQuery,
 )
@@ -105,7 +106,7 @@ def test_files_are_classified_like_their_images(checkpoint_directory: Path, imag
         backend=ClassifierBackend.SIGLIP,
         weights_path=str(checkpoint_directory / "siglip"),
         image_pooling=ImagePooling.ATTENTION,
-        device=Device.CPU,
+        execution=RuntimeSettings(device=Device.CPU),
     )
     classifier: OpenVocabularyClassifier = settings.build()
     for name, image in (("depth.png", depth), ("transparent.png", transparent)):
@@ -340,7 +341,7 @@ def test_onnx_runtime_classifies_like_pytorch(
         backend=ClassifierBackend.SIGLIP,
         weights_path=str(checkpoint_directory / "siglip"),
         image_pooling=ImagePooling.ATTENTION,
-        device=Device.CPU,
+        execution=RuntimeSettings(device=Device.CPU),
     ).export(export_directory)
     arguments: list[str] = [str(image_directory), "--classes", "cat", "dog", "--top-k", "2"]
     expected: list[list[tuple[str, float]]] = classifications_of(

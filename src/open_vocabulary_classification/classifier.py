@@ -87,7 +87,7 @@ class OpenVocabularyClassifier(ABC):
         int
             Mini-batch size of the image encoder.
         """
-        return self.settings.batch_size
+        return self.settings.execution.batch_size
 
     @property
     def image_pooling(self) -> ImagePooling:

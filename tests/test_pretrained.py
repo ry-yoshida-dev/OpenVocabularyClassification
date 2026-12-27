@@ -17,6 +17,7 @@ from open_vocabulary_classification import (
     ImageFit,
     OpenVocabularyClassifier,
     Prompt,
+    RuntimeSettings,
 )
 
 pytestmark: pytest.MarkDecorator = pytest.mark.pretrained
@@ -52,7 +53,7 @@ def classifier(weights_path: str) -> OpenVocabularyClassifier:
         weights_path=weights_path,
         image_pooling=backend.trained_image_pooling,
         image_fit=ImageFit.NATIVE,
-        device=Device.CPU,
+        execution=RuntimeSettings(device=Device.CPU),
     ).build()
 
 

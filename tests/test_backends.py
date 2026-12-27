@@ -36,6 +36,7 @@ from open_vocabulary_classification import (
     OpenVocabularyClassifier,
     Precision,
     Prompt,
+    RuntimeSettings,
     VisualQuery,
     VisualReference,
 )
@@ -75,8 +76,7 @@ def build_classifier(
         weights_path=str(checkpoint_directory / name),
         image_pooling=NATIVE_POOLINGS[backend] if image_pooling is None else image_pooling,
         image_fit=image_fit,
-        batch_size=batch_size,
-        device=Device.CPU,
+        execution=RuntimeSettings(batch_size=batch_size, device=Device.CPU),
     ).build()
 
 
@@ -194,7 +194,7 @@ def test_clip_without_image_processor_is_preprocessed_as_openai_clip(checkpoint_
         weights_path=str(weights_path),
         image_pooling=ImagePooling.CLASS_TOKEN,
         image_fit=ImageFit.NATIVE,
-        device=Device.CPU,
+        execution=RuntimeSettings(device=Device.CPU),
     ).build()
     reference: OpenVocabularyClassifier = build_classifier(checkpoint_directory, "clip")
     np.testing.assert_allclose(classifier.embed_images(IMAGES), reference.embed_images(IMAGES), atol=1e-6)
@@ -236,7 +236,7 @@ def test_a_batch_size_set_after_loading_reaches_the_image_model(
 ) -> None:
     loaded: OpenVocabularyClassifier = build_classifier(checkpoint_directory, "clip", batch_size=2)
     classifier: OpenVocabularyClassifier = copy.copy(loaded)
-    classifier.settings = replace(loaded.settings, batch_size=batch_size)
+    classifier.settings = replace(loaded.settings, execution=replace(loaded.settings.execution, batch_size=batch_size))
     sizes: list[int] = []
     run_tensors: Callable[[TorchModelRuntime, Mapping[str, torch.Tensor]], dict[str, torch.Tensor]] = (
         TorchModelRuntime.run_tensors
@@ -310,8 +310,7 @@ def test_bfloat16_embeddings_stay_close_to_float32(checkpoint_directory: Path, n
         weights_path=str(checkpoint_directory / name),
         image_pooling=backend.trained_image_pooling,
         image_fit=ImageFit.NATIVE,
-        device=Device.CPU,
-        precision=Precision.BFLOAT16,
+        execution=RuntimeSettings(device=Device.CPU, precision=Precision.BFLOAT16),
     ).build()
     embeddings: Float64Array = classifier.embed_images(IMAGES)
     assert embeddings.dtype == np.float64
@@ -354,7 +353,7 @@ def test_classifier_needs_a_text_encoder(checkpoint_directory: Path) -> None:
         backend=ClassifierBackend.CLIP,
         weights_path=str(checkpoint_directory / "clip"),
         image_pooling=ImagePooling.CLASS_TOKEN,
-        device=Device.CPU,
+        execution=RuntimeSettings(device=Device.CPU),
     )
     encoder: ImageEncoder = EncoderLoader.load(settings.encoder_settings())
     assert ClipClassifier(settings, encoder).embed_texts(CLASS_NAMES).shape == (3, 16)

@@ -8,20 +8,25 @@ All notable changes are recorded here. The format follows
 
 ### Changed
 
+- **Breaking:** how a classifier runs is in a section of its own, `execution`, which is the `RuntimeSettings` of
+  [InferenceEngine](https://github.com/ry-yoshida-dev/InferenceEngine) 0.4.0, also importable from the package:
+  `device`, `precision`, `batch_size`, `runtime`, `onnx_runtime`, `triton_url` and `triton_protocol` move there, in YAML
+  files and Hydra overrides too (`classifier.device` is `classifier.execution.device`). `ClassifierSettings(device=...)`
+  is `ClassifierSettings(execution=RuntimeSettings(device=...))`. The presets keep their batch sizes; settings that give
+  none run 16 images per forward pass instead of 8, as `open-vocabulary-classify --weights` does without `--batch-size`.
 - **Breaking:** `ClassifierSettings.export` takes the `OnnxExportSettings` of
   [InferenceEngine](https://github.com/ry-yoshida-dev/InferenceEngine) 0.3.0, the new name of `GraphExportSettings`,
   which is also importable from `open_vocabulary_classification` under the new name only.
-- **Breaking:** the encoders are those of the ImageEncoding after 0.1.0. `ClassifierSettings.encoder_settings()` returns its
-  new `EncoderSettings`, which `image_encoding.EncoderLoader.load` loads instead of a `build` method. The fields of
-  `ClassifierSettings` and the presets stay.
+- **Breaking:** the encoders are those of the ImageEncoding after 0.1.0. `ClassifierSettings.encoder_settings()` returns
+  its new `EncoderSettings`, which `image_encoding.EncoderLoader.load` loads instead of a `build` method.
 - **Breaking:** exports made before no longer load; export every checkpoint again.
 - Images are resized and normalized on the device of the model instead of the CPU. On a GPU, scores differ slightly from
   those of a CPU, because resized pixels are rounded differently.
 
 ### Fixed
 
-- A `batch_size` larger than the one a classifier was loaded with reaches the image model when `settings` is replaced
-  after loading; the encoder split the images by the size it was loaded with.
+- An `execution.batch_size` larger than the one a classifier was loaded with reaches the image model when `settings` is
+  replaced after loading; the encoder split the images by the size it was loaded with.
 
 ## [0.1.0] - 2026-12-27
 

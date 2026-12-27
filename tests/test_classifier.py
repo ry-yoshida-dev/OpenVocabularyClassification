@@ -24,6 +24,7 @@ from open_vocabulary_classification import (
     OpenVocabularyClassifier,
     Prompt,
     PromptAggregation,
+    RuntimeSettings,
     ScoreActivation,
     TextQuery,
 )
@@ -101,8 +102,7 @@ def build_settings(
         weights_path="stub",
         image_pooling=ImagePooling.PATCH_MEAN,
         image_fit=image_fit,
-        batch_size=batch_size,
-        device=Device.CPU,
+        execution=RuntimeSettings(batch_size=batch_size, device=Device.CPU),
     )
 
 
