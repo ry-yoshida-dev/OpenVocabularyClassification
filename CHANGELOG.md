@@ -10,7 +10,13 @@ All notable changes are recorded here. The format follows
 
 - **Breaking:** `ClassifierSettings.export` takes the `OnnxExportSettings` of
   [InferenceEngine](https://github.com/ry-yoshida-dev/InferenceEngine) 0.3.0, the new name of `GraphExportSettings`,
-  which is also importable from `open_vocabulary_classification` under the new name only. Exports made before still load.
+  which is also importable from `open_vocabulary_classification` under the new name only.
+- **Breaking:** the encoders are those of the ImageEncoding after 0.1.0. `ClassifierSettings.encoder_settings()` returns its
+  new `EncoderSettings`, which `image_encoding.EncoderLoader.load` loads instead of a `build` method. The fields of
+  `ClassifierSettings` and the presets stay.
+- **Breaking:** exports made before no longer load; export every checkpoint again.
+- Images are resized and normalized on the device of the model instead of the CPU. On a GPU, scores differ slightly from
+  those of a CPU, because resized pixels are rounded differently.
 
 ## [0.1.0] - 2026-12-27
 

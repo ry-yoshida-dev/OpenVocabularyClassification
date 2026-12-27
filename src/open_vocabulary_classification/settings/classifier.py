@@ -139,26 +139,27 @@ class ClassifierSettings(RuntimeSettings):
         Returns
         -------
         EncoderSettings
-            The same weights, pooling, batch size and runtime, returning no local features. Images are resized on the
-            CPU, so scores do not depend on how the device rounds them. As ``transformers`` does, weights published
-            without safetensors are read from their pickle, unpickling tensors only.
+            The same weights, pooling, batch size and runtime, returning no local features. As ``transformers`` does,
+            weights published without safetensors are read from their pickle, unpickling tensors only.
         """
         # Imported here because it loads PyTorch and transformers, which settings do not need.
-        from image_encoding import EncoderBackend, EncoderSettings, FeatureExtraction
+        from image_encoding import EncoderBackend, EncoderSettings, FeatureSettings, WeightsSettings
 
         return EncoderSettings(
             backend=EncoderBackend(self.backend.value),
-            parameters={"embedding_pooling": self.image_pooling.value, "is_pickle_allowed": True},
-            weights=self.weights_path,
-            features=FeatureExtraction(is_local_included=False),
-            batch_size=self.batch_size,
-            is_resized_on_cpu=True,
-            device=self.device,
-            precision=self.precision,
-            runtime=self.runtime,
-            onnx_runtime=self.onnx_runtime,
-            triton_url=self.triton_url,
-            triton_protocol=self.triton_protocol,
+            weights=WeightsSettings(name=self.weights_path, is_pickle_allowed=True),
+            features=FeatureSettings(
+                is_local_included=False, is_patch_mean_embedded=self.image_pooling is ImagePooling.PATCH_MEAN
+            ),
+            execution=RuntimeSettings(
+                device=self.device,
+                precision=self.precision,
+                batch_size=self.batch_size,
+                runtime=self.runtime,
+                onnx_runtime=self.onnx_runtime,
+                triton_url=self.triton_url,
+                triton_protocol=self.triton_protocol,
+            ),
         )
 
     def build(self) -> "OpenVocabularyClassifier":
@@ -178,9 +179,11 @@ class ClassifierSettings(RuntimeSettings):
             If the checkpoint has an architecture of another backend, or an export was made for another backend,
             pooling or runtime.
         """
+        from image_encoding import EncoderLoader
+
         from ..backends import ClipClassifier, Siglip2NaFlexClassifier, SiglipClassifier
 
-        encoder: ImageEncoder = self.encoder_settings().build()
+        encoder: ImageEncoder = EncoderLoader.load(self.encoder_settings())
         match self.backend:
             case ClassifierBackend.CLIP:
                 return ClipClassifier(self, encoder)

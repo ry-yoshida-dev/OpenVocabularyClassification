@@ -33,7 +33,7 @@ class DualEncoderClassifier(OpenVocabularyClassifier):
         settings : ClassifierSettings
             Pooling, text templates and batching.
         encoder : ImageEncoder
-            Image encoder with its text encoder, built from ``settings.encoder_settings()``.
+            Image encoder with its text encoder, loaded by ``EncoderLoader`` from ``settings.encoder_settings()``.
 
         Raises
         ------
@@ -42,7 +42,9 @@ class DualEncoderClassifier(OpenVocabularyClassifier):
         """
         super().__init__(settings)
         if encoder.text_encoder is None:
-            raise ValueError(f"{encoder.settings.weights} embeds images only; classifying needs a text encoder too.")
+            raise ValueError(
+                f"{encoder.settings.weights.name} embeds images only; classifying needs a text encoder too."
+            )
         self._image_encoder: ImageEncoder = encoder
         self._text_encoder: TextEncoder = encoder.text_encoder
         self._fill_color: tuple[int, int, int] = self._read_mean_color()
@@ -62,7 +64,7 @@ class DualEncoderClassifier(OpenVocabularyClassifier):
         float
             Exponentiated learned temperature of the model.
         """
-        return self._text_encoder.joint_space.logit_scale
+        return self._text_encoder.logit_scale
 
     @property
     def logit_bias(self) -> float:
@@ -74,7 +76,7 @@ class DualEncoderClassifier(OpenVocabularyClassifier):
         float
             Learned bias of the model, ``0.0`` for a model without one.
         """
-        return self._text_encoder.joint_space.logit_bias
+        return self._text_encoder.logit_bias
 
     @property
     def _letterbox_fill_color(self) -> tuple[int, int, int]:
@@ -90,10 +92,8 @@ class DualEncoderClassifier(OpenVocabularyClassifier):
         return self._to_array(self._query_embeddings.embed(layout))
 
     def _embed_image_tensor(self, images: Sequence[Image.Image]) -> torch.Tensor:
-        embeddings: torch.Tensor | None = self._image_encoder.encode_tensors(images).embedding
-        if embeddings is None:
-            raise RuntimeError("the image encoder returned no embedding in the joint image-text space.")
-        return torch.nn.functional.normalize(embeddings.cpu(), dim=-1)
+        # The global feature of an encoder with a text encoder lies in the joint image-text space.
+        return torch.nn.functional.normalize(self._image_encoder.encode_tensors(images).global_feature.cpu(), dim=-1)
 
     def _embed_sentences(self, sentences: Sequence[str]) -> torch.Tensor:
         # A query cut to the text positions would be scored as another one, so it is refused.

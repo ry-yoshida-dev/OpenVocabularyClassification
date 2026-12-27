@@ -132,11 +132,11 @@ def test_exports_load_with_their_own_runtime_only(
     monkeypatch: pytest.MonkeyPatch, checkpoint_directory: Path, triton_export: Path, tmp_path: Path
 ) -> None:
     settings: ClassifierSettings = torch_settings(checkpoint_directory)
-    with pytest.raises(ValueError, match="exported with runtime triton, not onnx"):
+    with pytest.raises(ValueError, match="exported for runtime triton, not onnx"):
         dataclasses.replace(settings, weights_path=str(triton_export), runtime=RuntimeKind.ONNX).build()
     settings.export(tmp_path)
     serve(monkeypatch, tmp_path, TritonProtocol.HTTP)
-    with pytest.raises(ValueError, match="exported with runtime onnx, not triton"):
+    with pytest.raises(ValueError, match="exported for runtime onnx, not triton"):
         triton_settings(settings, tmp_path, TritonProtocol.HTTP).build()
 
 

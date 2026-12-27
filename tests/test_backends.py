@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import torch
 from array_type import Float64Array
-from image_encoding import ImageEncoder
+from image_encoding import EncoderLoader, ImageEncoder
 from PIL import Image
 from transformers import (
     AutoModel,
@@ -329,7 +329,7 @@ def test_classifier_needs_a_text_encoder(checkpoint_directory: Path) -> None:
         image_pooling=ImagePooling.CLASS_TOKEN,
         device=Device.CPU,
     )
-    encoder: ImageEncoder = settings.encoder_settings().build()
+    encoder: ImageEncoder = EncoderLoader.load(settings.encoder_settings())
     assert ClipClassifier(settings, encoder).embed_texts(CLASS_NAMES).shape == (3, 16)
     encoder.text_encoder = None
     with pytest.raises(ValueError, match="needs a text encoder"):

@@ -22,8 +22,8 @@ dependencies = [
     "torch",
     "pyyaml",
     "image-container>=0.4.0",
-    "image-encoding>=0.1.0",
-    "inference-engine>=0.3.0",
+    "image-encoding @ git+https://github.com/ry-yoshida-dev/ImageEncoding.git@auto-refactoring",
+    "inference-engine>=0.4.0",
     "dataclass-initializer>=0.2.0",
     "array-type>=0.1.0",
 ]
@@ -36,8 +36,8 @@ Homepage = "https://github.com/ry-yoshida-dev/OpenVocabularyClassification"
 "Bug Tracker" = "https://github.com/ry-yoshida-dev/OpenVocabularyClassification/issues"
 
 [project.optional-dependencies]
-onnx = ["image-encoding[onnx]>=0.1.0"]
-triton = ["image-encoding[triton]>=0.1.0"]
+onnx = ["image-encoding[onnx] @ git+https://github.com/ry-yoshida-dev/ImageEncoding.git@auto-refactoring"]
+triton = ["image-encoding[triton] @ git+https://github.com/ry-yoshida-dev/ImageEncoding.git@auto-refactoring"]
 dev = [
     "open-vocabulary-classification[onnx,triton]",
     "transformers>=5.9,<6",
@@ -95,7 +95,7 @@ convention = "numpy"
 
 [tool.uv]
 exclude-newer = "7 days"
-exclude-newer-package = {array-type = false, array-utility = false, dataclass-initializer = false, dictconfig-handler = false, file-downloader = false, hugging-face-account = false, image-container = false, image-encoding = false, inference-engine = false, license-kit = false, model-downloader = false}
+exclude-newer-package = {array-type = false, array-utility = false, dataclass-initializer = false, dictconfig-handler = false, file-downloader = false, hugging-face-account = false, image-container = false, image-encoding = false, inference-engine = false, license-kit = false, model-downloader = false, model-loader = false}
 
 [[tool.uv.index]]
 name = "ry-yoshida-dev"
@@ -106,4 +106,3 @@ array-type = {index = "ry-yoshida-dev"}
 dataclass-initializer = {index = "ry-yoshida-dev"}
 image-container = {index = "ry-yoshida-dev"}
 inference-engine = {index = "ry-yoshida-dev"}
-image-encoding = {index = "ry-yoshida-dev"}
