@@ -5,7 +5,7 @@ Usage
 -----
 python examples/search_images.py IMAGE_DIR --preset siglip/v2_base_patch16_224 --query "a dog on a beach" --top-k 5
 
-The image tower runs once per image: the embeddings are searched by text and then classified indoor/outdoor and by
+The image encoder runs once per image: the embeddings are searched by text and then classified indoor/outdoor and by
 time of day without embedding the images again.
 """
 
@@ -16,6 +16,7 @@ from pathlib import Path
 
 import numpy as np
 from array_type import Float64Array, Int64Array
+from image_container import HighBitDepth, ImageFormat, ImageIterator
 
 from open_vocabulary_classification import (
     ClassificationResult,
@@ -24,7 +25,6 @@ from open_vocabulary_classification import (
     PresetCatalog,
     Prompt,
 )
-from open_vocabulary_classification.cli import ImageFiles
 
 
 @dataclass(frozen=True)
@@ -63,11 +63,16 @@ class ImageSearch:
         ImageSearch
             Searchable embeddings.
         """
-        image_paths: list[Path] = ImageFiles.find([directory], is_recursive=False)
-        image_embeddings: Float64Array = np.stack(
-            list(classifier.iter_embed_images(ImageFiles.load(path) for path in image_paths))
+        images: ImageIterator = ImageIterator(
+            image_format=ImageFormat.PIL,
+            paths=ImageIterator.find_paths([directory], is_recursive=False),
+            high_bit_depth=HighBitDepth.STRETCH,
         )
-        return cls(classifier=classifier, image_paths=tuple(image_paths), image_embeddings=image_embeddings)
+        return cls(
+            classifier=classifier,
+            image_paths=tuple(Path(path) for path in images.paths),
+            image_embeddings=np.stack(list(classifier.iter_embed_images(image.to_PIL() for image in images))),
+        )
 
     def search(self, query: str, top_k: int) -> dict[Path, float]:
         """
@@ -91,7 +96,7 @@ class ImageSearch:
 
     def classify(self, prompt: Prompt) -> Sequence[ClassificationResult]:
         """
-        Classify the embedded images without running the image tower again.
+        Classify the embedded images without running the image encoder again.
 
         Parameters
         ----------

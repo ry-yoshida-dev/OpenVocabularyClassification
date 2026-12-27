@@ -8,7 +8,7 @@ Everything needed to load and run a classifier, identical for every backend, and
 
 | Component | Description |
 | --------- | ----------- |
-| [core.py](./core.py) | `ClassifierSettings`, everything needed to load and run a classifier. |
+| [classifier.py](./classifier.py) | `ClassifierSettings`, everything needed to load and run a classifier. |
 | [presets.py](./presets.py) | `PresetCatalog`, which lists and loads presets and preset-format YAML files. |
 | [config_values.py](./config_values.py) | `ConfigValues`, typed access to the values of a configuration section. |
 

@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 
 from ..options import AggregationTiming, PromptAggregation
-from .core import Prompt
+from .class_queries import Prompt
 from .embedding_entry import EmbeddingEntry
 from .entry_groups import EntryGroups
 from .entry_label import EntryLabel

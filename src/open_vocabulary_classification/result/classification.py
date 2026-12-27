@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 
 from ..prompt import PromptQuery, TextQuery, VisualQuery
-from .classification_record import ClassificationRecord
+from .record import ClassificationRecord
 
 
 @dataclass(frozen=True)

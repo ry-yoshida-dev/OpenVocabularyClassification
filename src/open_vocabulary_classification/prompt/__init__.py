@@ -1,4 +1,4 @@
-from .core import Prompt
+from .class_queries import Prompt
 from .embedding_entry import EmbeddingEntry
 from .embedding_layout import EmbeddingLayout
 from .entry_groups import EntryGroups

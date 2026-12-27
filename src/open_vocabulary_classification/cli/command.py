@@ -4,7 +4,7 @@ import sys
 from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
-from typing import ClassVar, TextIO
+from typing import TYPE_CHECKING, ClassVar, TextIO
 
 from inference_engine import (
     Device,
@@ -22,9 +22,10 @@ from ..options import AggregationStep, ClassifierBackend, ImageFit, ImagePooling
 from ..prompt import Prompt, PromptQuery, TextQuery, VisualQuery, VisualReference
 from ..result import Classification, ClassificationRecord
 from ..settings import ClassifierSettings, PresetCatalog
-from .image_file_stream import ImageFileStream
-from .image_files import ImageFiles
 from .output_format import OutputFormat
+
+if TYPE_CHECKING:
+    from image_container import ImageIterator
 
 
 class ClassifyCommand:
@@ -35,10 +36,10 @@ class ClassifyCommand:
     (``--config``) or a backend and weights (``--backend``, ``--weights``); ``--pooling``, ``--image-fit``,
     ``--templates``, ``--aggregation`` (steps as ``unit:timing:method``, or ``none``), ``--batch-size``, ``--runtime``,
     ``--device``, ``--precision``, ``--onnx-accelerator``, ``--tensorrt-fp16``, ``--tensorrt-engine-cache``,
-    ``--triton-url`` and ``--triton-protocol`` override them; ``--runtime onnx`` runs a directory written by
-    ``ClassifierSettings.export_onnx``, and ``--runtime triton`` one written by ``ClassifierSettings.export_triton``
-    against a Triton server, given as ``--weights``. A class written as ``name:query,query`` (e.g. ``dog:dog,puppy``) is
-    queried by each query and reported as ``name``; a query ``@path`` is a visual query whose references are the image
+    ``--triton-url`` and ``--triton-protocol`` override them; ``--runtime onnx`` and ``--runtime triton`` run a
+    directory written by ``ClassifierSettings.export`` for that runtime, given as ``--weights``, the latter on a
+    Triton server. A class written as ``name:query,query`` (e.g. ``dog:dog,puppy``) is queried by each query and
+    reported as ``name``; a query ``@path`` is a visual query whose references are the image
     file or the images of the directory at ``path`` (e.g. ``mug:@refs/mug``). A class given more than once collects the
     queries of every argument. Images are read one mini-batch at a time, upright as their EXIF orientation says; files
     that cannot be decoded are reported on the error stream and skipped. Invalid arguments are reported before the model
@@ -93,7 +94,7 @@ class ClassifyCommand:
             return
         cls._validate_arguments(parser, namespace)
         try:
-            image_paths: list[Path] = ImageFiles.find([Path(path) for path in namespace.images], namespace.recursive)
+            images: ImageIterator = cls._images(namespace.images, namespace.recursive, warnings)
             prompt: Prompt = cls.parse_prompt(namespace.classes)
             tiling: ImageTiling | None = (
                 None if namespace.tile_grid is None else ImageTiling(namespace.tile_grid, namespace.tile_overlap)
@@ -103,8 +104,7 @@ class ClassifyCommand:
             parser.error(str(error.args[0]) if error.args else repr(error))
         classifier: OpenVocabularyClassifier = settings.build()
         output_format: OutputFormat = namespace.format
-        images: ImageFileStream = ImageFileStream(image_paths, warnings)
-        for result in classifier.iter_classify_images(images, prompt, tiling):
+        for result in classifier.iter_classify_images((image.to_PIL() for image in images), prompt, tiling):
             classifications: tuple[Classification, ...] = (
                 result.top_k(namespace.top_k)
                 if namespace.threshold is None
@@ -112,8 +112,8 @@ class ClassifyCommand:
             )
             output.write(cls._format(images.pending_paths.popleft(), classifications, output_format))
             output.flush()
-        if images.skipped_paths:
-            warnings.write(f"skipped {len(images.skipped_paths)} of {len(image_paths)} image files.\n")
+        if images.skipped:
+            warnings.write(f"skipped {len(images.skipped)} of {len(images)} image files.\n")
 
     @classmethod
     def parse_prompt(cls, class_arguments: Sequence[str]) -> Prompt:
@@ -152,10 +152,48 @@ class ClassifyCommand:
         stripped_query: str = query_argument.strip()
         if not stripped_query.startswith(cls.VISUAL_QUERY_PREFIX):
             return TextQuery(stripped_query)
-        reference_paths: list[Path] = ImageFiles.find(
-            [Path(stripped_query.removeprefix(cls.VISUAL_QUERY_PREFIX))], is_recursive=False
+        references: ImageIterator = cls._images([stripped_query.removeprefix(cls.VISUAL_QUERY_PREFIX)], False)
+        return VisualQuery(tuple(VisualReference(image.to_PIL()) for image in references))
+
+    @classmethod
+    def _images(cls, paths: Sequence[str], is_recursive: bool, warnings: TextIO | None = None) -> "ImageIterator":
+        """
+        Read the images of files and directories, as the classifier converts them to RGB.
+
+        Parameters
+        ----------
+        paths : Sequence[str]
+            Image files and directories.
+        is_recursive : bool
+            Whether directories are searched with their sub-directories.
+        warnings : TextIO | None
+            Stream files that cannot be read are reported on before they are skipped; None raises instead.
+
+        Returns
+        -------
+        ImageIterator
+            Images in path order, read while they are consumed.
+        """
+        # Imported here because it loads OpenCV and PyTorch, which --help and --list-presets do not need.
+        from image_container import Extention, HighBitDepth, ImageFormat, ImageIterator
+
+        directory_extensions: tuple[Extention, ...] = (
+            Extention.JPG,
+            Extention.JPEG,
+            Extention.PNG,
+            Extention.BMP,
+            Extention.WEBP,
+            Extention.GIF,
+            Extention.TIFF,
         )
-        return VisualQuery(tuple(VisualReference(ImageFiles.load(path)) for path in reference_paths))
+        return ImageIterator(
+            image_format=ImageFormat.PIL,
+            paths=ImageIterator.find_paths(paths, is_recursive=is_recursive, extensions=directory_extensions),
+            background=OpenVocabularyClassifier.TRANSPARENCY_BACKGROUND,
+            high_bit_depth=HighBitDepth.STRETCH,
+            is_unreadable_skipped=warnings is not None,
+            warnings=warnings,
+        )
 
     @staticmethod
     def _validate_arguments(parser: argparse.ArgumentParser, namespace: argparse.Namespace) -> None:
@@ -304,11 +342,11 @@ class ClassifyCommand:
                 output.write(f"{backend.value}/{name}\n")
 
     @staticmethod
-    def _format(path: Path, classifications: Sequence[Classification], output_format: OutputFormat) -> str:
+    def _format(path: str, classifications: Sequence[Classification], output_format: OutputFormat) -> str:
         records: list[ClassificationRecord] = [classification.to_record() for classification in classifications]
         match output_format:
             case OutputFormat.JSON_LINES:
-                return json.dumps({"image": str(path), "classifications": records}) + "\n"
+                return json.dumps({"image": path, "classifications": records}) + "\n"
             case OutputFormat.TEXT:
                 lines: list[str] = [f"{path}:"]
                 for record in records:

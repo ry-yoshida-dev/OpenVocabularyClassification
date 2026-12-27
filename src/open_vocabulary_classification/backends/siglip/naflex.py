@@ -1,6 +1,6 @@
 from typing import ClassVar
 
-from ..core import SiglipFamilyClassifier
+from .family import SiglipFamilyClassifier
 
 
 class Siglip2NaFlexClassifier(SiglipFamilyClassifier):

@@ -3,8 +3,8 @@ import sys
 
 BACKEND_MODULES: tuple[str, ...] = (
     "transformers",
-    "open_vocabulary_classification.backends.clip",
-    "open_vocabulary_classification.backends.siglip",
+    "image_encoding",
+    "open_vocabulary_classification.backends",
 )
 
 

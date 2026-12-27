@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from inference_engine import ExportManifest, GraphExportSettings
 from inference_engine.testing import InProcessTritonServer
 from PIL import Image
 
@@ -23,8 +24,6 @@ from open_vocabulary_classification import (
     TritonProtocol,
 )
 from open_vocabulary_classification.cli import ClassifyCommand
-from open_vocabulary_classification.onnx import OnnxExportManifest
-from open_vocabulary_classification.onnx.exporter import ClassifierOnnxExporter
 
 RANDOM: np.random.Generator = np.random.default_rng(2)
 IMAGES: list[Image.Image] = [
@@ -37,7 +36,7 @@ URL: str = "triton.test:8001"
 
 def serve(monkeypatch: pytest.MonkeyPatch, export_directory: Path, protocol: TritonProtocol) -> InProcessTritonServer:
     server: InProcessTritonServer = InProcessTritonServer(
-        export_directory / OnnxExportManifest.TRITON_REPOSITORY_DIRECTORY, protocol, URL
+        export_directory / ExportManifest.TRITON_REPOSITORY_DIRECTORY, protocol, URL
     )
     monkeypatch.setitem(sys.modules, protocol.client_module, server.client_module())
     return server
@@ -68,12 +67,12 @@ def triton_settings(
 @pytest.fixture(scope="module")
 def triton_export(checkpoint_directory: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
     directory: Path = tmp_path_factory.mktemp("triton_export")
-    torch_settings(checkpoint_directory).export_triton(directory)
+    torch_settings(checkpoint_directory).export(directory, GraphExportSettings(runtime=RuntimeKind.TRITON))
     return directory
 
 
 def test_export_writes_a_model_repository_and_the_client_files(triton_export: Path) -> None:
-    repository: Path = triton_export / OnnxExportManifest.TRITON_REPOSITORY_DIRECTORY
+    repository: Path = triton_export / ExportManifest.TRITON_REPOSITORY_DIRECTORY
     assert sorted(path.name for path in repository.iterdir()) == ["siglip_image_encoder", "siglip_text_encoder"]
     for model_name in ("siglip_image_encoder", "siglip_text_encoder"):
         assert sorted(path.name for path in (repository / model_name / "1").iterdir()) == [
@@ -83,10 +82,7 @@ def test_export_writes_a_model_repository_and_the_client_files(triton_export: Pa
         config: str = (repository / model_name / "config.pbtxt").read_text(encoding="utf-8")
         assert f'name: "{model_name}"' in config
         assert 'backend: "onnxruntime"' in config
-    manifest: OnnxExportManifest = OnnxExportManifest.read(triton_export)
-    assert manifest.runtime is RuntimeKind.TRITON
-    assert (manifest.image_encoder, manifest.text_encoder) == ("siglip_image_encoder", "siglip_text_encoder")
-    assert not (triton_export / OnnxExportManifest.IMAGE_ENCODER_FILE).exists()
+    assert not list(triton_export.glob("*.onnx"))
 
 
 @pytest.mark.parametrize("protocol", list(TritonProtocol))
@@ -108,13 +104,16 @@ def test_triton_classifier_matches_the_pytorch_classifier(
 
 
 def test_export_takes_a_prefix_and_serving_options(checkpoint_directory: Path, tmp_path: Path) -> None:
-    torch_settings(checkpoint_directory).export_triton(
-        tmp_path, "classifier", TritonModelConfig(max_batch_size=8, tensorrt_precision=Precision.FLOAT16)
+    torch_settings(checkpoint_directory).export(
+        tmp_path,
+        GraphExportSettings(
+            runtime=RuntimeKind.TRITON,
+            triton_model_name_prefix="classifier",
+            triton_model=TritonModelConfig(max_batch_size=8, tensorrt_precision=Precision.FLOAT16),
+        ),
     )
-    manifest: OnnxExportManifest = OnnxExportManifest.read(tmp_path)
-    assert manifest.image_encoder == "classifier_" + ClassifierOnnxExporter.IMAGE_ENCODER_ROLE
     config: str = (
-        tmp_path / OnnxExportManifest.TRITON_REPOSITORY_DIRECTORY / manifest.image_encoder / "config.pbtxt"
+        tmp_path / ExportManifest.TRITON_REPOSITORY_DIRECTORY / "classifier_image_encoder" / "config.pbtxt"
     ).read_text(encoding="utf-8")
     assert "max_batch_size: 8" in config
     assert 'value: "FP16"' in config
@@ -125,7 +124,7 @@ def test_naflex_export_raises_before_writing(checkpoint_directory: Path, tmp_pat
         torch_settings(checkpoint_directory), weights_path=str(checkpoint_directory / "siglip2")
     )
     with pytest.raises(ValueError, match="cannot be exported"):
-        settings.export_triton(tmp_path / "export")
+        settings.export(tmp_path / "export", GraphExportSettings(runtime=RuntimeKind.TRITON))
     assert not (tmp_path / "export").exists()
 
 
@@ -133,11 +132,11 @@ def test_exports_load_with_their_own_runtime_only(
     monkeypatch: pytest.MonkeyPatch, checkpoint_directory: Path, triton_export: Path, tmp_path: Path
 ) -> None:
     settings: ClassifierSettings = torch_settings(checkpoint_directory)
-    with pytest.raises(ValueError, match="exported for runtime triton, not onnx"):
+    with pytest.raises(ValueError, match="exported with runtime triton, not onnx"):
         dataclasses.replace(settings, weights_path=str(triton_export), runtime=RuntimeKind.ONNX).build()
-    settings.export_onnx(tmp_path)
+    settings.export(tmp_path)
     serve(monkeypatch, tmp_path, TritonProtocol.HTTP)
-    with pytest.raises(ValueError, match="exported for runtime onnx, not triton"):
+    with pytest.raises(ValueError, match="exported with runtime onnx, not triton"):
         triton_settings(settings, tmp_path, TritonProtocol.HTTP).build()
 
 

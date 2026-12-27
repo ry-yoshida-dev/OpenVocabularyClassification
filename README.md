@@ -4,9 +4,9 @@
 
 `open_vocabulary_classification` puts CLIP-family and SigLIP-family image classifiers behind one interface, so that models can be swapped and compared by changing configuration only. Application code builds a `Prompt` that maps each class name to text phrases (`TextQuery`), reference images (`VisualQuery`) or both, calls one `OpenVocabularyClassifier`, and reads one `ClassificationResult` type. Which model runs is decided by a `ClassifierSettings`, normally loaded from a YAML [preset](src/open_vocabulary_classification/config/README.md) by `PresetCatalog`.
 
-The towers run on PyTorch, on ONNX Runtime after `ClassifierSettings.export_onnx`, or on a Triton Inference Server after `ClassifierSettings.export_triton` (CLIP family and fixed-resolution SigLIP; not SigLIP 2 NaFlex), with the same classifier code and results.
+The image and text encoders are those of [ImageEncoding](https://github.com/ry-yoshida-dev/ImageEncoding). They run on PyTorch, or, after `ClassifierSettings.export`, on ONNX Runtime or a Triton Inference Server (CLIP family and fixed-resolution SigLIP; not SigLIP 2 NaFlex), with the same classifier code and results.
 
-The classifier also returns the embeddings it scores, for text-to-image search or for classifying stored embeddings without running the image tower again. The `open-vocabulary-classify` [command](src/open_vocabulary_classification/cli/README.md) classifies files and directories.
+The classifier also returns the embeddings it scores, for text-to-image search or for classifying stored embeddings without running the image encoder again. The `open-vocabulary-classify` [command](src/open_vocabulary_classification/cli/README.md) classifies files and directories.
 
 | Backend | Models | Image poolings | Scores | Presets |
 | ------- | ------ | -------------- | ------ | ------- |
@@ -35,7 +35,7 @@ for classification in results[0].top_k(3):
     print(classification.class_name, classification.score, classification.logit)
 ```
 
-Embed once, then search by text and classify with several prompts without running the image tower again:
+Embed once, then search by text and classify with several prompts without running the image encoder again:
 
 ```python
 embeddings = classifier.embed_images(images)
@@ -58,7 +58,7 @@ result = classifier.classify(image, prompt)
 print(result.top.class_name, result.top.matched_query)
 ```
 
-Export the towers to ONNX once, then run them with ONNX Runtime; the export bakes in the image pooling:
+Export the encoders to ONNX once, then run them with ONNX Runtime; the export bakes in the image pooling:
 
 ```python
 import dataclasses
@@ -67,7 +67,7 @@ from pathlib import Path
 from open_vocabulary_classification import OnnxAccelerator, OnnxRuntimeOptions, Precision, RuntimeKind, TensorRTOptions
 
 settings = PresetCatalog.load(ClassifierBackend.CLIP, "openai_vit_b16")
-settings.export_onnx(Path("exports/clip_b16"))
+settings.export(Path("exports/clip_b16"))
 classifier = dataclasses.replace(settings, weights_path="exports/clip_b16", runtime=RuntimeKind.ONNX).build()
 
 # TensorRT through ONNX Runtime, falling back to CUDA and the CPU, with FP16 kernels and cached engines
@@ -85,10 +85,15 @@ classifier = dataclasses.replace(
 Or export them as a Triton model repository, serve it, and classify through the server; the export directory keeps the processor the client needs:
 
 ```python
-from open_vocabulary_classification import TritonModelConfig, TritonProtocol
+from open_vocabulary_classification import GraphExportSettings, TritonModelConfig, TritonProtocol
 
-settings.export_triton(
-    Path("exports/clip_b16_triton"), "clip_b16", TritonModelConfig(tensorrt_precision=Precision.FLOAT16)
+settings.export(
+    Path("exports/clip_b16_triton"),
+    GraphExportSettings(
+        runtime=RuntimeKind.TRITON,
+        triton_model_name_prefix="clip_b16",
+        triton_model=TritonModelConfig(tensorrt_precision=Precision.FLOAT16),
+    ),
 )
 # tritonserver --model-repository=exports/clip_b16_triton/model_repository
 classifier = dataclasses.replace(

@@ -1,0 +1,56 @@
+# Changelog
+
+All notable changes are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
+[Semantic Versioning](https://semver.org/); before 1.0.0, a minor version may break the API.
+
+## [0.1.0] - 2026-12-27
+
+### Added
+
+- `ClassifierSettings.encoder_settings()`: the settings of the
+  [ImageEncoding](https://github.com/ry-yoshida-dev/ImageEncoding) encoder a classifier runs.
+- `ClassifierSettings.export(directory, export_settings=None)`: exports for ONNX Runtime or Triton, as the
+  `GraphExportSettings` of [InferenceEngine](https://github.com/ry-yoshida-dev/InferenceEngine) say.
+
+### Changed
+
+- **Breaking:** images and texts are embedded by ImageEncoding, and the encoders this package held are removed. Preset
+  names, the YAML layout, the fields of `ClassifierSettings`, `from_mapping`, `PresetCatalog`, `build`, the classifier
+  classes and the options of `open-vocabulary-classify` stay, and scores are the same.
+- **Breaking:** an export is an export of ImageEncoding, so directories exported before no longer load
+  (`FileNotFoundError: no image encoder export in ...`). Export every checkpoint again. File names of the graphs, names of
+  the Triton models and their inputs are unchanged; the output `embeddings` is now `embedding`, beside `global_feature`.
+- **Breaking:** classifiers are built by hand from an `image_encoding.ImageEncoder` instead of `DualEncoderTowers`.
+- The weights ImageEncoding pins (OpenAI CLIP and four SigLIP checkpoints, by their repository id) are downloaded at a fixed
+  commit and verified against their digests; other checkpoints are loaded from the Hub as before.
+- Images are resized by torchvision, which ImageEncoding installs. Where torchvision was missing, Pillow resized them, so
+  scores there may differ slightly.
+- `transformers` 5.9 or later is needed.
+- Images are read and converted to RGB by [ImageContainer](https://github.com/ry-yoshida-dev/ImageContainer).
+
+### Removed
+
+- **Breaking:** the names below. Everything else `open_vocabulary_classification` exports keeps its name.
+
+### Migration
+
+| Before | Now |
+| ------ | --- |
+| `settings.export_onnx(directory)` | `settings.export(directory)` |
+| `settings.export_triton(directory, prefix, config)` | `settings.export(directory, GraphExportSettings(runtime=RuntimeKind.TRITON, triton_model_name_prefix=prefix, triton_model=config))` |
+| `onnx.ClassifierOnnxExporter(OnnxExporter(opset_version=...)).export(settings, directory)` | `settings.export(directory, GraphExportSettings(opset_version=...))` |
+| `onnx.OnnxClassifierLoader.load(settings)` | `settings.build()` |
+| `onnx.OnnxExportManifest.read(directory)` | `image_encoding.exports.ImageEncoderManifest.read(directory)`, and `TextEncoderManifest` for the logit scale and bias |
+| `ClipClassifier(settings, towers)`, and the SigLIP classifiers | `ClipClassifier(settings, settings.encoder_settings().build())` |
+| `backends.dual_encoder_towers.DualEncoderTowers`, `backends.tower_modules.TowerModules` | `image_encoding.ImageEncoder` and its `text_encoder` |
+| `ClipArchitecture`, `SiglipArchitecture`, `backends.architectures`, `backends.architecture` | `settings.build()`; `image_encoding.ClipParameters` and `SiglipParameters` choose the architecture of a checkpoint |
+| `ClipImageEncoder`, `ClipTextEncoder`, `SiglipImageEncoder`, `Siglip2NaFlexImageEncoder`, `SiglipTextEncoder`, `SiglipVisionTokens` | `settings.encoder_settings().build()`, whose `encode_tensors(images).embedding` and `text_encoder.encode_tensors(texts)` return the embeddings |
+| `UniformAttentionPooling.pool(head, tokens, mask)` | `image_encoding.backends.siglip.uniform_attention_pooling.UniformAttentionPooling(head)(tokens, mask)` |
+| `backends.checkpoint_config.CheckpointConfig` | `image_encoding.pretrained.transformers.TransformersCheckpoint` |
+| `backends.siglip.core`, `backends.siglip.classifier` | `backends.siglip` |
+| `settings.core`, `cache.core`, `prompt.core`, `prompt.queries.core` | `settings`, `cache`, `prompt`, `prompt.queries` |
+| `cli.ImageFiles.find(paths, is_recursive)` | `image_container.ImageIterator.find_paths(paths, is_recursive=...)` |
+| `cli.ImageFiles.load(path)`, `cli.ImageFileStream(paths, warnings)` | `image_container.PILImageContainer.from_path(path).value`, `image_container.ImageIterator(...)` |
+| `OpenVocabularyClassifier.HIGH_BIT_DEPTH_MODES` | None: ImageContainer decides which modes are stretched |
+| `result.classification_result`, `result.classification_record` | `result` |

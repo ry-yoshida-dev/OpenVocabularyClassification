@@ -139,9 +139,9 @@ def test_classify_images_batches_converts_and_scores() -> None:
 def test_classify_embeddings_equals_classify_images() -> None:
     classifier: StubClassifier = StubClassifier(build_settings())
     embeddings: Float64Array = classifier.embed_images(IMAGES)
-    image_tower_calls: int = len(classifier.mini_batch_sizes)
+    image_encoder_calls: int = len(classifier.mini_batch_sizes)
     from_embeddings: list[ClassificationResult] = classifier.classify_embeddings(embeddings, PROMPT)
-    assert len(classifier.mini_batch_sizes) == image_tower_calls
+    assert len(classifier.mini_batch_sizes) == image_encoder_calls
     from_images: list[ClassificationResult] = classifier.classify_images(IMAGES, PROMPT)
     for embedded, direct in zip(from_embeddings, from_images, strict=True):
         np.testing.assert_allclose(embedded.embedding_logits, direct.embedding_logits)

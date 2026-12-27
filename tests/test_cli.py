@@ -8,16 +8,18 @@ import pytest
 from PIL import Image
 
 from open_vocabulary_classification import (
+    ClassificationResult,
     ClassifierBackend,
     ClassifierSettings,
     Device,
     ImagePooling,
+    OpenVocabularyClassifier,
     PresetCatalog,
     Prompt,
     TextQuery,
     VisualQuery,
 )
-from open_vocabulary_classification.cli import ClassifyCommand, ImageFiles
+from open_vocabulary_classification.cli import ClassifyCommand
 
 
 def run_with_warnings(arguments: list[str]) -> tuple[str, str]:
@@ -79,22 +81,39 @@ def test_parse_prompt_reads_visual_queries(image_directory: Path) -> None:
         ClassifyCommand.parse_prompt([f"missing:@{image_directory / 'missing.png'}"])
 
 
-def test_find_images_expands_directories(image_directory: Path) -> None:
-    assert [path.name for path in ImageFiles.find([image_directory], is_recursive=False)] == [
-        "a.jpg",
-        "b.png",
-    ]
-    assert [path.name for path in ImageFiles.find([image_directory], is_recursive=True)] == [
-        "a.jpg",
-        "b.png",
-        "c.png",
-    ]
-    with pytest.raises(FileNotFoundError, match="no image file or directory"):
-        ImageFiles.find([image_directory / "missing.png"], is_recursive=False)
-    empty_directory: Path = image_directory / "empty"
-    empty_directory.mkdir()
-    with pytest.raises(FileNotFoundError, match="no images found"):
-        ImageFiles.find([empty_directory], is_recursive=False)
+def test_directories_are_searched_for_images(checkpoint_directory: Path, image_directory: Path) -> None:
+    Image.new("RGB", (8, 8)).save(image_directory / "nested" / "d.tif")
+    arguments: list[str] = [str(image_directory), *siglip_arguments(checkpoint_directory), "--classes", "cat"]
+    for options, names in (([], ["a.jpg", "b.png"]), (["--recursive"], ["a.jpg", "b.png", "c.png"])):
+        output: str = run([*arguments, *options])
+        assert [Path(str(json.loads(line)["image"])).name for line in output.splitlines()] == names
+
+
+def test_directories_without_images_are_reported(
+    checkpoint_directory: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit):
+        run([str(tmp_path / "."), *siglip_arguments(checkpoint_directory), "--classes", "cat"])
+    assert "no images found" in capsys.readouterr().err
+
+
+def test_files_are_classified_like_their_images(checkpoint_directory: Path, image_directory: Path) -> None:
+    depth: Image.Image = Image.fromarray(np.arange(1000, 41000, 100, dtype=np.uint16).reshape(20, 20))
+    transparent: Image.Image = Image.new("RGBA", (20, 20), (200, 30, 40, 90))
+    arguments: list[str] = [*siglip_arguments(checkpoint_directory), "--classes", "cat", "dog", "--top-k", "2"]
+    settings: ClassifierSettings = ClassifierSettings(
+        backend=ClassifierBackend.SIGLIP,
+        weights_path=str(checkpoint_directory / "siglip"),
+        image_pooling=ImagePooling.ATTENTION,
+        device=Device.CPU,
+    )
+    classifier: OpenVocabularyClassifier = settings.build()
+    for name, image in (("depth.png", depth), ("transparent.png", transparent)):
+        path: Path = image_directory / name
+        image.save(path)
+        records: list[dict[str, object]] = json.loads(run([str(path), *arguments]))["classifications"]
+        expected: ClassificationResult = classifier.classify(image, ClassifyCommand.parse_prompt(["cat", "dog"]))
+        assert [record["score"] for record in records] == [entry.score for entry in expected.top_k(2)]
 
 
 def test_json_lines_output(checkpoint_directory: Path, image_directory: Path) -> None:
@@ -322,7 +341,7 @@ def test_onnx_runtime_classifies_like_pytorch(
         weights_path=str(checkpoint_directory / "siglip"),
         image_pooling=ImagePooling.ATTENTION,
         device=Device.CPU,
-    ).export_onnx(export_directory)
+    ).export(export_directory)
     arguments: list[str] = [str(image_directory), "--classes", "cat", "dog", "--top-k", "2"]
     expected: list[list[tuple[str, float]]] = classifications_of(
         run([*arguments, *siglip_arguments(checkpoint_directory)])

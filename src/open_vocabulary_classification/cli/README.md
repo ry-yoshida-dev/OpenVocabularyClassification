@@ -9,8 +9,6 @@ The `open-vocabulary-classify` command, installed with the package. It classifie
 | Component | Description |
 | --------- | ----------- |
 | [command.py](./command.py) | `ClassifyCommand`, the command itself. |
-| [image_files.py](./image_files.py) | `ImageFiles`, which expands files and directories into image files. |
-| [image_file_stream.py](./image_file_stream.py) | `ImageFileStream`, which reads image files lazily. |
 | [output_format.py](./output_format.py) | `OutputFormat`: `text` or `jsonl`. |
 
 ## Examples

@@ -4,22 +4,16 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dataclass_initializer import DataclassInitializer
-from inference_engine import (
-    Device,
-    GraphExportSettings,
-    OnnxRuntimeOptions,
-    Precision,
-    RuntimeKind,
-    RuntimeSettings,
-    TritonModelConfig,
-    TritonProtocol,
-)
+from inference_engine import Device, OnnxRuntimeOptions, Precision, RuntimeKind, RuntimeSettings, TritonProtocol
 
 from ..options import AggregationStep, ClassifierBackend, ImageFit, ImagePooling, PromptAggregation
 from ..prompt import TextTemplates
 from .config_values import ConfigValues
 
 if TYPE_CHECKING:
+    from image_encoding import EncoderSettings, ImageEncoder
+    from inference_engine import GraphExportSettings
+
     from ..classifier import OpenVocabularyClassifier
 
 
@@ -31,15 +25,15 @@ class ClassifierSettings(RuntimeSettings):
     The fields map one-to-one onto the ``classifier`` section of the YAML presets in this package (enums written by
     value), read by ``from_mapping`` or ``PresetCatalog``. ``device``, ``precision``, ``runtime``,
     ``onnx_runtime``, ``triton_url`` and ``triton_protocol`` are the fields of ``RuntimeSettings``, ``runtime``
-    running the towers; embeddings and logits are always returned in float64, whatever the precision of the model.
+    running the encoders; embeddings and logits are always returned in float64, whatever the precision of the model.
 
     Attributes
     ----------
     backend : ClassifierBackend
         Classifier family able to load ``weights_path``.
     weights_path : str
-        Hugging Face Hub model id or local checkpoint directory; with ``runtime`` ``ONNX``, a directory written by
-        ``export_onnx``, and with ``TRITON``, one written by ``export_triton``.
+        Hugging Face Hub model id or local checkpoint directory; with ``runtime`` ``ONNX`` or ``TRITON``, a directory
+        written by ``export`` for that runtime.
     image_pooling : ImagePooling
         How the vision tokens are pooled into the image embedding; one of ``backend.supported_image_poolings``.
     image_fit : ImageFit
@@ -138,89 +132,87 @@ class ClassifierSettings(RuntimeSettings):
             triton_protocol=config_values.member("triton_protocol", TritonProtocol, required.triton_protocol),
         )
 
+    def encoder_settings(self) -> "EncoderSettings":
+        """
+        Build the settings of the ``image_encoding`` encoder that embeds the images and texts of this classifier.
+
+        Returns
+        -------
+        EncoderSettings
+            The same weights, pooling, batch size and runtime, returning no local features. Images are resized on the
+            CPU, so scores do not depend on how the device rounds them. As ``transformers`` does, weights published
+            without safetensors are read from their pickle, unpickling tensors only.
+        """
+        # Imported here because it loads PyTorch and transformers, which settings do not need.
+        from image_encoding import EncoderBackend, EncoderSettings, FeatureExtraction
+
+        return EncoderSettings(
+            backend=EncoderBackend(self.backend.value),
+            parameters={"embedding_pooling": self.image_pooling.value, "is_pickle_allowed": True},
+            weights=self.weights_path,
+            features=FeatureExtraction(is_local_included=False),
+            batch_size=self.batch_size,
+            is_resized_on_cpu=True,
+            device=self.device,
+            precision=self.precision,
+            runtime=self.runtime,
+            onnx_runtime=self.onnx_runtime,
+            triton_url=self.triton_url,
+            triton_protocol=self.triton_protocol,
+        )
+
     def build(self) -> "OpenVocabularyClassifier":
         """
         Load the classifier of ``backend`` with these settings.
 
-        With ``runtime`` ``PYTORCH``, only the sub-package of ``backend`` is imported, and the ``model_type`` of the
-        checkpoint configuration selects the architecture within the family (CLIP or MetaCLIP 2, fixed-resolution
-        SigLIP or SigLIP 2 NaFlex). With ``ONNX`` and ``TRITON``, the export directory records the architecture.
-
         Returns
         -------
         OpenVocabularyClassifier
-            Loaded classifier.
+            ``ClipClassifier``, ``SiglipClassifier``, or ``Siglip2NaFlexClassifier`` for a SigLIP 2 NaFlex checkpoint.
 
         Raises
         ------
+        FileNotFoundError
+            If ``runtime`` is ``ONNX`` or ``TRITON`` and ``weights_path`` is not an export directory.
         ValueError
             If the checkpoint has an architecture of another backend, or an export was made for another backend,
             pooling or runtime.
         """
-        match self.runtime:
-            case RuntimeKind.PYTORCH:
-                from ..backends.architectures import DualEncoderArchitectures
+        from ..backends import ClipClassifier, Siglip2NaFlexClassifier, SiglipClassifier
 
-                return DualEncoderArchitectures.of_checkpoint(self.backend, self.weights_path).build(self)
-            case RuntimeKind.ONNX | RuntimeKind.TRITON:
-                from ..onnx import OnnxClassifierLoader
+        encoder: ImageEncoder = self.encoder_settings().build()
+        match self.backend:
+            case ClassifierBackend.CLIP:
+                return ClipClassifier(self, encoder)
+            case ClassifierBackend.SIGLIP if encoder.is_grid_shared:
+                return SiglipClassifier(self, encoder)
+            case ClassifierBackend.SIGLIP:
+                return Siglip2NaFlexClassifier(self, encoder)
 
-                return OnnxClassifierLoader.load(self)
-
-    def export_onnx(self, directory: Path) -> None:
+    def export(self, directory: Path, export_settings: "GraphExportSettings | None" = None) -> None:
         """
-        Export the towers of the checkpoint to ONNX graphs that settings with ``runtime`` ``ONNX`` load.
+        Export the image and text encoders of the checkpoint for ONNX Runtime or a Triton server.
 
-        The towers are exported in float32 from the CPU, whatever ``device`` and ``precision`` say, with the pooling of
-        these settings baked in; the processor and the logit scale and bias are saved next to the graphs. Exporting
-        needs the ``onnx`` extra.
+        The graphs are exported in float32 from the CPU, whatever ``device`` and ``precision`` say, with the pooling of
+        these settings baked in; the processor and the logit scale and bias are saved next to them. Settings naming
+        ``directory`` as ``weights_path``, with the ``runtime`` it was exported for, load it. Exporting needs the
+        ``onnx`` extra.
 
         Parameters
         ----------
         directory : Path
             Directory to write; created when missing, and files of an earlier export are overwritten.
+        export_settings : GraphExportSettings | None
+            Runtime, names and serving options of the Triton models, and operator set; None writes files for ONNX
+            Runtime. With ``TRITON``, serve ``directory/model_repository``; a positive ``max_batch_size`` must be at
+            least ``batch_size`` and the number of texts embedded at once.
 
         Raises
         ------
         ValueError
-            If ``runtime`` is not ``PYTORCH``, or the architecture cannot be exported (SigLIP 2 NaFlex).
+            If ``runtime`` is not ``PYTORCH``, the architecture cannot be exported (SigLIP 2 NaFlex), or the Triton
+            model names are not valid directory names.
         """
-        from ..onnx import ClassifierOnnxExporter
+        from image_encoding import EncoderExporter
 
-        ClassifierOnnxExporter().export(self, directory, GraphExportSettings())
-
-    def export_triton(
-        self, directory: Path, model_name_prefix: str | None = None, config: TritonModelConfig | None = None
-    ) -> None:
-        """
-        Export the towers of the checkpoint as two models of a Triton model repository.
-
-        The graphs are exported as by ``export_onnx`` into ``directory/model_repository``, which a Triton server
-        serves (``tritonserver --model-repository=...``). ``directory`` keeps the processor and manifest that
-        settings with ``runtime`` ``TRITON`` load, the server being reached at ``triton_url``.
-
-        Parameters
-        ----------
-        directory : Path
-            Directory to write; created when missing, and files of an earlier export are overwritten.
-        model_name_prefix : str | None
-            Prefix of the two model names (``<prefix>_image_encoder`` and ``<prefix>_text_encoder``); None takes the
-            last component of ``weights_path``, without the suffix of a local file.
-        config : TritonModelConfig | None
-            Server-side batching, instances and TensorRT of both models; None runs every request as sent with ONNX
-            Runtime.
-
-        Raises
-        ------
-        ValueError
-            If ``runtime`` is not ``PYTORCH``, the architecture cannot be exported (SigLIP 2 NaFlex), or the model
-            names are not valid directory names.
-        """
-        from ..onnx import ClassifierOnnxExporter
-
-        export_settings: GraphExportSettings = GraphExportSettings(
-            runtime=RuntimeKind.TRITON,
-            triton_model_name_prefix=model_name_prefix,
-            triton_model=TritonModelConfig() if config is None else config,
-        )
-        ClassifierOnnxExporter().export(self, directory, export_settings)
+        EncoderExporter().export(self.encoder_settings(), directory, export_settings)

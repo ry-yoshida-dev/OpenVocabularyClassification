@@ -6,7 +6,6 @@ from typing import ClassVar
 
 import numpy as np
 from array_type import Float64Array
-from numpy.typing import NDArray
 from PIL import Image
 
 from .image_tiling import ImageTiling
@@ -43,7 +42,7 @@ class OpenVocabularyClassifier(ABC):
 
     Image embeddings are pooled as ``settings.image_pooling`` says, so ``embed_images`` returns exactly the
     embeddings ``classify_images`` scores: ``classify_embeddings(embed_images(images, tiling), prompt)`` equals
-    ``classify_images(images, prompt, tiling)`` and lets many prompts reuse one pass of the image tower. With a tiling
+    ``classify_images(images, prompt, tiling)`` and lets many prompts reuse one pass of the image encoder. With a tiling
     every image has one embedding per view, shape (V, D), and each query keeps its highest logit over the views.
 
     Attributes
@@ -55,7 +54,6 @@ class OpenVocabularyClassifier(ABC):
     BACKEND: ClassVar[ClassifierBackend]
     TRANSPARENCY_BACKGROUND: ClassVar[tuple[int, int, int]] = (255, 255, 255)
     UNIT_NORM_TOLERANCE: ClassVar[float] = 1e-3
-    HIGH_BIT_DEPTH_MODES: ClassVar[frozenset[str]] = frozenset({"I", "I;16", "I;16B", "I;16L", "I;16N", "F"})
     MAX_CHANNEL_VALUE: ClassVar[float] = 255.0
     IS_ASPECT_RATIO_KEPT: ClassVar[bool] = False
     PROMPT_CACHE_CAPACITY: ClassVar[int] = 8
@@ -87,7 +85,7 @@ class OpenVocabularyClassifier(ABC):
         Returns
         -------
         int
-            Mini-batch size of the image tower.
+            Mini-batch size of the image encoder.
         """
         return self.settings.batch_size
 
@@ -286,10 +284,10 @@ class OpenVocabularyClassifier(ABC):
 
     def classify_embeddings(self, image_embeddings: Float64Array, prompt: Prompt) -> list[ClassificationResult]:
         """
-        Score the prompt classes for images embedded beforehand by ``embed_images``, without running the image tower.
+        Score the prompt classes for images embedded beforehand by ``embed_images``, without running the image encoder.
 
         Embedding a dataset once and classifying it with many prompts, thresholds or class sets costs one pass of the
-        image tower in total. The embeddings must come from a classifier with the same weights and pooling. View
+        image encoder in total. The embeddings must come from a classifier with the same weights and pooling. View
         embeddings of a tiling, shape (N, V, D), keep the highest logit of each prompt embedding over the views of an
         image.
 
@@ -546,25 +544,9 @@ class OpenVocabularyClassifier(ABC):
 
     @classmethod
     def _to_rgb(cls, image: Image.Image) -> Image.Image:
-        if image.mode == "RGB":
-            return image
-        if image.mode in cls.HIGH_BIT_DEPTH_MODES:
-            return cls._stretched_to_rgb(image)
-        if not image.has_transparency_data:
-            return image.convert("RGB")
-        rgba_image: Image.Image = image.convert("RGBA")
-        background: Image.Image = Image.new("RGBA", rgba_image.size, cls.TRANSPARENCY_BACKGROUND)
-        return Image.alpha_composite(background, rgba_image).convert("RGB")
+        # Imported here because it loads OpenCV and PyTorch, which importing this package does not need.
+        from image_container import HighBitDepth, PILImageContainer
 
-    @classmethod
-    def _stretched_to_rgb(cls, image: Image.Image) -> Image.Image:
-        values: Float64Array = np.asarray(image, dtype=np.float64)
-        finite_values: Float64Array = values[np.isfinite(values)]
-        lowest: float = float(finite_values.min()) if finite_values.size else 0.0
-        value_range: float = float(finite_values.max()) - lowest if finite_values.size else 0.0
-        scale: float = cls.MAX_CHANNEL_VALUE / value_range if value_range > 0.0 else 0.0
-        stretched: Float64Array = np.nan_to_num(
-            (values - lowest) * scale, nan=0.0, posinf=cls.MAX_CHANNEL_VALUE, neginf=0.0
-        )
-        channel: NDArray[np.uint8] = np.clip(stretched, 0.0, cls.MAX_CHANNEL_VALUE).round().astype(np.uint8)
-        return Image.fromarray(channel).convert("RGB")
+        return PILImageContainer.from_pil(
+            image, background=cls.TRANSPARENCY_BACKGROUND, high_bit_depth=HighBitDepth.STRETCH
+        ).value
