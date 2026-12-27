@@ -4,15 +4,22 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from dataclass_initializer import DataclassInitializer
-from inference_engine import Device, OnnxRuntimeOptions, Precision, RuntimeKind, RuntimeSettings, TritonProtocol
+from inference_engine import (
+    Device,
+    GraphExportSettings,
+    OnnxRuntimeOptions,
+    Precision,
+    RuntimeKind,
+    RuntimeSettings,
+    TritonModelConfig,
+    TritonProtocol,
+)
 
 from ..options import AggregationStep, ClassifierBackend, ImageFit, ImagePooling, PromptAggregation
 from ..prompt import TextTemplates
 from .config_values import ConfigValues
 
 if TYPE_CHECKING:
-    from inference_engine import TritonModelConfig
-
     from ..classifier import OpenVocabularyClassifier
 
 
@@ -180,10 +187,10 @@ class ClassifierSettings(RuntimeSettings):
         """
         from ..onnx import ClassifierOnnxExporter
 
-        ClassifierOnnxExporter().export(self, directory)
+        ClassifierOnnxExporter().export(self, directory, GraphExportSettings())
 
     def export_triton(
-        self, directory: Path, model_name_prefix: str | None = None, config: "TritonModelConfig | None" = None
+        self, directory: Path, model_name_prefix: str | None = None, config: TritonModelConfig | None = None
     ) -> None:
         """
         Export the towers of the checkpoint as two models of a Triton model repository.
@@ -211,4 +218,9 @@ class ClassifierSettings(RuntimeSettings):
         """
         from ..onnx import ClassifierOnnxExporter
 
-        ClassifierOnnxExporter().export_triton(self, directory, model_name_prefix, config)
+        export_settings: GraphExportSettings = GraphExportSettings(
+            runtime=RuntimeKind.TRITON,
+            triton_model_name_prefix=model_name_prefix,
+            triton_model=TritonModelConfig() if config is None else config,
+        )
+        ClassifierOnnxExporter().export(self, directory, export_settings)

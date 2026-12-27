@@ -24,7 +24,7 @@ dependencies = [
     "sentencepiece",
     "protobuf",
     "pyyaml",
-    "inference-engine>=0.1.0",
+    "inference-engine>=0.2.0",
     "dataclass-initializer>=0.2.0",
     "array-type>=0.1.0",
 ]
@@ -37,8 +37,8 @@ Homepage = "https://github.com/ry-yoshida-dev/OpenVocabularyClassification"
 "Bug Tracker" = "https://github.com/ry-yoshida-dev/OpenVocabularyClassification/issues"
 
 [project.optional-dependencies]
-onnx = ["inference-engine[onnx]>=0.1.0"]
-triton = ["inference-engine[triton]>=0.1.0"]
+onnx = ["inference-engine[onnx]>=0.2.0"]
+triton = ["inference-engine[triton]>=0.2.0"]
 dev = ["open-vocabulary-classification[onnx,triton]", "pytest>=8.0", "types-PyYAML", "mypy", "basedpyright", "ruff"]
 
 [tool.setuptools.packages.find]
@@ -88,7 +88,7 @@ convention = "numpy"
 
 [tool.uv]
 exclude-newer = "7 days"
-exclude-newer-package = {array-type = false, dataclass-initializer = false, inference-engine = false}
+exclude-newer-package = {array-type = false, array-utility = false, dataclass-initializer = false, inference-engine = false}
 
 [[tool.uv.index]]
 name = "ry-yoshida-dev"
@@ -98,4 +98,4 @@ explicit = true
 [tool.uv.sources]
 array-type = {index = "ry-yoshida-dev"}
 dataclass-initializer = {index = "ry-yoshida-dev"}
-inference-engine = {index = "ry-yoshida-dev"}
+inference-engine = {git = "https://github.com/ry-yoshida-dev/InferenceEngine.git", branch = "auto-refactoring"}

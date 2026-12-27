@@ -1,19 +1,9 @@
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
 from pathlib import Path
 from typing import ClassVar
 
 import torch
-from inference_engine import (
-    GraphDestination,
-    GraphExportTarget,
-    OnnxExporter,
-    OnnxFileTarget,
-    RuntimeKind,
-    TritonModelConfig,
-    TritonModelRepository,
-    TritonRepositoryTarget,
-)
+from inference_engine import GraphExporter, GraphExportSettings
 from PIL import Image
 from transformers import BatchEncoding, BatchFeature
 
@@ -25,7 +15,6 @@ from ..settings import ClassifierSettings
 from .manifest import OnnxExportManifest
 
 
-@dataclass(frozen=True)
 class ClassifierOnnxExporter:
     """
     Exports the image and text towers of a dual encoder checkpoint to ONNX graphs with a dynamic batch size, as files
@@ -34,25 +23,23 @@ class ClassifierOnnxExporter:
     The towers are the same modules PyTorch runs, traced on a mini-batch the processor builds from blank images and
     short sentences, so the graphs take exactly the arrays the processor produces at inference. The processor and an
     ``OnnxExportManifest`` are saved in the export directory, which the client keeps in either case.
-
-    Attributes
-    ----------
-    exporter : OnnxExporter
-        ONNX export options.
     """
 
     EXAMPLE_IMAGE_SIZES: ClassVar[tuple[tuple[int, int], ...]] = ((64, 48), (48, 64))
     EXAMPLE_SENTENCES: ClassVar[tuple[str, ...]] = ("a photo", "a cat")
-    BATCH_AXIS: ClassVar[str] = "batch"
-
-    exporter: OnnxExporter = field(default_factory=OnnxExporter)
-
     IMAGE_ENCODER_ROLE: ClassVar[str] = "image_encoder"
     TEXT_ENCODER_ROLE: ClassVar[str] = "text_encoder"
 
-    def export(self, settings: ClassifierSettings, directory: Path) -> OnnxExportManifest:
+    def export(
+        self, settings: ClassifierSettings, directory: Path, export_settings: GraphExportSettings
+    ) -> OnnxExportManifest:
         """
-        Export the towers of the checkpoint of ``settings`` as graph files that ONNX Runtime runs.
+        Export the towers of the checkpoint of ``settings``.
+
+        ``directory``, with the processor and manifest, is what a client loads. For Triton, the towers are two models of
+        the repository in its ``TRITON_REPOSITORY_DIRECTORY``, which the server serves; give each export served by one
+        server its own model name prefix, and a positive ``max_batch_size`` of at least the classifier ``batch_size``
+        and the number of texts embedded at once.
 
         Parameters
         ----------
@@ -60,6 +47,8 @@ class ClassifierOnnxExporter:
             Checkpoint, backend and pooling; ``device`` and ``precision`` are ignored, the graphs are float32.
         directory : Path
             Directory to write; created when missing.
+        export_settings : GraphExportSettings
+            ONNX files or a Triton model repository, with the names and serving options of its models.
 
         Returns
         -------
@@ -69,61 +58,17 @@ class ClassifierOnnxExporter:
         Raises
         ------
         ValueError
-            If ``settings.runtime`` is not ``PYTORCH`` or the architecture cannot be exported.
+            If ``settings.runtime`` is not ``PYTORCH``, the architecture cannot be exported, or the Triton model names
+            are not valid directory names.
         """
         architecture: DualEncoderArchitecture = self._architecture(settings)
-        return self._export(settings, architecture, directory, OnnxFileTarget(directory))
-
-    def export_triton(
-        self,
-        settings: ClassifierSettings,
-        directory: Path,
-        model_name_prefix: str | None = None,
-        config: TritonModelConfig | None = None,
-    ) -> OnnxExportManifest:
-        """
-        Export the towers of the checkpoint of ``settings`` as two models of a Triton model repository.
-
-        The repository is written to the ``TRITON_REPOSITORY_DIRECTORY`` of ``directory``, to be served by Triton;
-        ``directory`` itself, with the processor and manifest, is what a client loads with ``runtime`` ``TRITON``.
-
-        Parameters
-        ----------
-        settings : ClassifierSettings
-            Checkpoint, backend and pooling; ``device`` and ``precision`` are ignored, the graphs are float32.
-        directory : Path
-            Directory to write; created when missing.
-        model_name_prefix : str | None
-            Prefix of the model names, followed by ``_`` and ``IMAGE_ENCODER_ROLE`` or ``TEXT_ENCODER_ROLE``; None
-            takes the last component of ``settings.weights_path``. Give each export served by one server its own
-            prefix.
-        config : TritonModelConfig | None
-            Serving options of both models; None takes the defaults, which run every request as sent. A positive
-            ``max_batch_size`` must be at least the classifier ``batch_size`` and the number of texts embedded at once.
-
-        Returns
-        -------
-        OnnxExportManifest
-            Manifest saved with the processor, naming the models.
-
-        Raises
-        ------
-        ValueError
-            If ``settings.runtime`` is not ``PYTORCH``, the architecture cannot be exported, or the model names are not
-            valid directory names.
-        """
-        architecture: DualEncoderArchitecture = self._architecture(settings)
-        target: TritonRepositoryTarget = TritonRepositoryTarget(
-            TritonModelRepository(directory / OnnxExportManifest.TRITON_REPOSITORY_DIRECTORY),
-            Path(settings.weights_path).name if model_name_prefix is None else model_name_prefix,
-            TritonModelConfig() if config is None else config,
+        return self._export(
+            settings, architecture, directory, export_settings.exporter(directory, settings.weights_path)
         )
-        return self._export(settings, architecture, directory, target)
 
     @staticmethod
     def _architecture(settings: ClassifierSettings) -> DualEncoderArchitecture:
-        if settings.runtime is not RuntimeKind.PYTORCH:
-            raise ValueError(f"export from a checkpoint with runtime {RuntimeKind.PYTORCH}. got {settings.runtime}")
+        settings.check_exportable()
         architecture: DualEncoderArchitecture = DualEncoderArchitectures.of_checkpoint(
             settings.backend, settings.weights_path
         )
@@ -136,10 +81,8 @@ class ClassifierOnnxExporter:
         settings: ClassifierSettings,
         architecture: DualEncoderArchitecture,
         directory: Path,
-        target: GraphExportTarget,
+        exporter: GraphExporter,
     ) -> OnnxExportManifest:
-        image_graph: GraphDestination = target.destination(self.IMAGE_ENCODER_ROLE)
-        text_graph: GraphDestination = target.destination(self.TEXT_ENCODER_ROLE)
         modules: TowerModules = architecture.load_modules(settings)
         image_features: BatchFeature = modules.processor.image_processor(
             images=[Image.new("RGB", size) for size in self.EXAMPLE_IMAGE_SIZES], return_tensors="pt"
@@ -150,8 +93,18 @@ class ClassifierOnnxExporter:
             max_length=modules.text_token_limit,
             return_tensors="pt",
         )
-        self._export_tower(modules.image_encoder, image_features, modules.image_input_names, image_graph.path)
-        self._export_tower(modules.text_encoder, text_features, modules.text_input_names, text_graph.path)
+        image_graph: str = exporter.export(
+            self.IMAGE_ENCODER_ROLE,
+            modules.image_encoder,
+            self._example_inputs(image_features, modules.image_input_names),
+            (DualEncoderTowers.EMBEDDING_OUTPUT,),
+        )
+        text_graph: str = exporter.export(
+            self.TEXT_ENCODER_ROLE,
+            modules.text_encoder,
+            self._example_inputs(text_features, modules.text_input_names),
+            (DualEncoderTowers.EMBEDDING_OUTPUT,),
+        )
         modules.processor.save_pretrained(directory)
         manifest: OnnxExportManifest = OnnxExportManifest(
             backend=settings.backend,
@@ -161,30 +114,19 @@ class ClassifierOnnxExporter:
             logit_bias=modules.logit_bias,
             text_token_limit=modules.text_token_limit,
             source_weights_path=settings.weights_path,
-            runtime=target.runtime,
-            image_encoder=image_graph.name,
-            text_encoder=text_graph.name,
+            runtime=exporter.runtime,
+            image_encoder=image_graph,
+            text_encoder=text_graph,
         )
         manifest.write(directory)
         return manifest
 
-    def _export_tower(
-        self,
-        tower: torch.nn.Module,
-        features: Mapping[str, object],
-        input_names: Sequence[str],
-        path: Path,
-    ) -> None:
+    @staticmethod
+    def _example_inputs(features: Mapping[str, object], input_names: Sequence[str]) -> dict[str, torch.Tensor]:
         example_inputs: dict[str, torch.Tensor] = {}
         for name in input_names:
             values: object = features[name]
             if not isinstance(values, torch.Tensor):
                 raise TypeError(f"the processor returned {type(values)} for {name!r}, not a tensor.")
             example_inputs[name] = values
-        self.exporter.export(
-            tower.eval(),
-            example_inputs,
-            (DualEncoderTowers.EMBEDDING_OUTPUT,),
-            {name: {0: self.BATCH_AXIS} for name in input_names},
-            path,
-        )
+        return example_inputs

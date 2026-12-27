@@ -1,4 +1,5 @@
 import dataclasses
+import json
 from pathlib import Path
 
 import numpy as np
@@ -129,6 +130,24 @@ def test_manifest_records_the_export(checkpoint_directory: Path, exports: dict[t
         checkpoint_directory, "siglip", ImagePooling.ATTENTION
     ).build()
     assert manifest.logit_bias == pytest.approx(classifier.logit_bias)
+
+
+def test_manifest_without_graph_names_is_an_onnx_runtime_export(tmp_path: Path) -> None:
+    recorded: dict[str, str | float | int] = {
+        "backend": "siglip",
+        "model_type": "siglip",
+        "image_pooling": "patch_mean",
+        "logit_scale": 100,
+        "logit_bias": -10.0,
+        "text_token_limit": 64,
+        "source_weights_path": "google/siglip-base-patch16-224",
+    }
+    (tmp_path / OnnxExportManifest.MANIFEST_FILE).write_text(json.dumps(recorded), encoding="utf-8")
+    manifest: OnnxExportManifest = OnnxExportManifest.read(tmp_path)
+    assert manifest.runtime is RuntimeKind.ONNX
+    assert manifest.logit_scale == 100.0
+    assert manifest.image_encoder == OnnxExportManifest.IMAGE_ENCODER_FILE
+    assert manifest.text_encoder == OnnxExportManifest.TEXT_ENCODER_FILE
 
 
 def test_naflex_cannot_be_exported(checkpoint_directory: Path, tmp_path: Path) -> None:
