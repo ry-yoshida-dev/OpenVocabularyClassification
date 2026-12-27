@@ -1,10 +1,9 @@
-from collections.abc import Sequence
 from dataclasses import dataclass
 
-from .aggregation_method import AggregationMethod
-from .aggregation_step import AggregationStep
-from .aggregation_timing import AggregationTiming
-from .aggregation_unit import AggregationUnit
+from .method import AggregationMethod
+from .step import AggregationStep
+from .timing import AggregationTiming
+from .unit import AggregationUnit
 
 
 @dataclass(frozen=True)
@@ -42,23 +41,6 @@ class PromptAggregation:
             raise ValueError(
                 f"embedding steps must not follow similarity steps. got {[timing.value for timing in timings]}"
             )
-
-    @classmethod
-    def of(cls, steps: Sequence[AggregationStep]) -> "PromptAggregation":
-        """
-        Build an aggregation of the given steps.
-
-        Parameters
-        ----------
-        steps : Sequence[AggregationStep]
-            Steps in the order they run.
-
-        Returns
-        -------
-        PromptAggregation
-            Validated aggregation.
-        """
-        return cls(steps=tuple(steps))
 
     def steps_at(self, timing: AggregationTiming) -> tuple[AggregationStep, ...]:
         """

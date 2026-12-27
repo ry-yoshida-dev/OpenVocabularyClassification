@@ -2,30 +2,31 @@
 
 ## Overview
 
-Model-independent interface, prompt, settings and result types for open-vocabulary image classification, the YAML
-presets of every supported model, and the backends implementing the interface.
+Classifier, prompt, settings and result types for open-vocabulary image classification, and the YAML
+presets of every supported model.
 
 ## Components
 
 | Component | Description |
 | --------- | ----------- |
-| [classifier.py](./classifier.py) | `OpenVocabularyClassifier`, the runtime-independent base classifying images and embeddings and embedding images, texts and prompts. |
-| [prepared_prompt.py](./prepared_prompt.py) | `PreparedPrompt`, the embeddings and logit aggregation of a prompt. |
+| [classifier.py](./classifier.py) | `OpenVocabularyClassifier`, which classifies images and embeddings and embeds images, texts and prompts. |
+| [classifier_loader.py](./classifier_loader.py) | `ClassifierLoader`, which loads the classifier of its settings. |
 | [letterbox.py](./letterbox.py) | `Letterbox`, which pads images to a centered square. |
 | [image_tiling.py](./image_tiling.py) | `ImageTiling`, an overlapping tile grid for finding small objects. |
-| [settings/](./settings/README.md) | `ClassifierSettings` and `PresetCatalog`. |
-| [options/](./options/README.md) | Options composing `ClassifierSettings`. |
+| [settings.py](./settings.py) | `ClassifierSettings`: the encoder, as ImageEncoding describes it, and how classes are scored. |
+| [presets.py](./presets.py) | `CLASSIFIER_PRESETS`, the YAML presets by `<backend>/<name>`. |
+| [aggregation/](./aggregation/README.md) | `PromptAggregation`, the steps merging the embeddings of a class. |
 | [prompt/](./prompt/README.md) | `Prompt`, its query types, and text templates. |
-| [result/](./result/README.md) | `ClassificationResult` and the scoring of logits. |
+| [scoring/](./scoring/README.md) | From the logits of the prompt embeddings to class scores. |
+| [results/](./results/README.md) | `ClassificationResult`, which classifiers return. |
 | [cache/](./cache/README.md) | Prompt embedding caches. |
-| [backends/](./backends/README.md) | Concrete classifiers, one per backend, on the encoders of ImageEncoding. |
-| [config/](./config/README.md) | YAML presets of every backend, loaded by `PresetCatalog`. |
+| [config/](./config/README.md) | YAML presets of every backend, loaded by `CLASSIFIER_PRESETS`. |
 | [cli/](./cli/README.md) | The `open-vocabulary-classify` command. |
 
 ## Examples
 
 ```python
-classifier = PresetCatalog.load(ClassifierBackend.CLIP, "openai_vit_b16").build()
+classifier = ClassifierLoader.load(CLASSIFIER_PRESETS.load("clip/openai_vit_b16"))
 
 result = classifier.classify(image, Prompt.from_class_names(("cat", "dog")))
 tiled_results = classifier.classify_images(images, prompt, ImageTiling(grid_size=3))

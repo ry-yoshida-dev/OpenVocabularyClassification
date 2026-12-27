@@ -16,11 +16,9 @@ class QueryEmbeddingStore:
 
     Every cell of the layout is a normalized sentence embedding or a visual query averaging the normalized embeddings
     of its references; every ``EMBEDDING`` step of the layout then averages its groups and normalizes again. Prompts
-    sharing sentences or references reuse the cached embeddings, whatever the templates and aggregation; only the
-    assembly, one vectorized segment sum over every entry, runs per prompt. At most ``sentence_cache_capacity``
-    sentences are kept, the least recently used dropped first; reference embeddings are held weakly, so they are
-    dropped together with their reference. Every cached embedding owns its storage, so evicting it frees its memory.
-    Both caches are thread-safe.
+    sharing sentences or references reuse the cached embeddings, whatever the templates and aggregation. The sentences
+    used least recently are dropped first; reference embeddings are held weakly, so they are dropped together with their
+    reference. Every cached embedding owns its storage, so evicting it frees its memory. Both caches are thread-safe.
 
     Attributes
     ----------
@@ -40,11 +38,12 @@ class QueryEmbeddingStore:
 
     def __post_init__(self) -> None:
         self._sentences = EmbeddingCache(
-            compute=self._embed_sentences,
+            compute=lambda sentences: self._normalized_rows(self.embed_sentences(sentences)),
             entries=LeastRecentlyUsedMapping[str, torch.Tensor](self.sentence_cache_capacity),
         )
         self._references = EmbeddingCache(
-            compute=self._embed_references, entries=WeakKeyDictionary[VisualReference, torch.Tensor]()
+            compute=lambda references: self._normalized_rows(self.embed_references(references)),
+            entries=WeakKeyDictionary[VisualReference, torch.Tensor](),
         )
 
     def embed(self, layout: EmbeddingLayout) -> torch.Tensor:
@@ -61,20 +60,16 @@ class QueryEmbeddingStore:
         torch.Tensor
             L2-normalized float32 embeddings in embedding-id order, shape (E, D).
         """
-        sentences: list[str] = [sentence for cell in layout.cells for sentence in cell.sentences]
-        sentence_embeddings: list[torch.Tensor] = self._sentences.get(sentences)
-        cell_embeddings: list[torch.Tensor] = []
-        sentence_index: int = 0
-        for cell in layout.cells:
-            if cell.sentences:
-                cell_embeddings.append(sentence_embeddings[sentence_index])
-                sentence_index += 1
-                continue
-            query: object = layout.prompt.queries[cell.visual_query_ids[0]]
-            if not isinstance(query, VisualQuery):
-                raise TypeError(f"the query of a visual cell must be a VisualQuery. got {query!r}")
-            cell_embeddings.append(self._visual_query_embedding(query))
-        embeddings: torch.Tensor = torch.stack(cell_embeddings)
+        sentences: list[str] = [cell for cell in layout.cells if isinstance(cell, str)]
+        embedding_of_sentence: dict[str, torch.Tensor] = dict(
+            zip(sentences, self._sentences.get(sentences), strict=True)
+        )
+        embeddings: torch.Tensor = torch.stack(
+            [
+                embedding_of_sentence[cell] if isinstance(cell, str) else self._visual_query_embedding(cell)
+                for cell in layout.cells
+            ]
+        )
         for group_ids in layout.embedding_group_ids:
             group_index: torch.Tensor = torch.tensor(group_ids, dtype=torch.int64, device=embeddings.device)
             group_sums: torch.Tensor = embeddings.new_zeros((max(group_ids) + 1, embeddings.shape[1]))
@@ -106,18 +101,6 @@ class QueryEmbeddingStore:
         reference_embeddings: torch.Tensor = torch.stack(self._references.get(query.references))
         return torch.nn.functional.normalize(reference_embeddings.mean(dim=0), dim=-1)
 
-    def _embed_sentences(self, sentences: Sequence[str]) -> list[torch.Tensor]:
-        return self._normalized_rows(self._checked(self.embed_sentences(sentences), len(sentences)))
-
-    def _embed_references(self, references: Sequence[VisualReference]) -> list[torch.Tensor]:
-        return self._normalized_rows(self._checked(self.embed_references(references), len(references)))
-
-    @staticmethod
-    def _checked(embeddings: torch.Tensor, expected_count: int) -> torch.Tensor:
-        if embeddings.ndim != 2 or embeddings.shape[0] != expected_count:
-            raise ValueError(f"expected embeddings of shape ({expected_count}, D). got {tuple(embeddings.shape)}")
-        return embeddings.float()
-
     @staticmethod
     def _normalized_rows(embeddings: torch.Tensor) -> list[torch.Tensor]:
-        return [row.clone() for row in torch.nn.functional.normalize(embeddings, dim=-1)]
+        return [row.clone() for row in torch.nn.functional.normalize(embeddings.float(), dim=-1)]

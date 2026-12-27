@@ -1,120 +1,93 @@
-from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from functools import lru_cache
 from itertools import batched
-from typing import ClassVar
+from typing import ClassVar, cast
 
 import numpy as np
+import torch
 from array_type import Float64Array
+from image_container import HighBitDepth, PILImageContainer
+from image_encoding import ImageEncoder, TextEncoder
 from PIL import Image
 
+from .cache import QueryEmbeddingStore
 from .image_tiling import ImageTiling
 from .letterbox import Letterbox
-from .options import ClassifierBackend, ImageFit, ImagePooling, ScoreActivation
-from .prepared_prompt import PreparedPrompt
-from .prompt import EmbeddingLayout, Prompt, TextQuery, TextTemplates
-from .result import ClassificationResult, LogitAggregation
+from .prompt import EmbeddingLayout, Prompt, TextQuery, TextTemplates, VisualReference
+from .results import ClassificationResult
+from .scoring import LogitAggregation, PreparedPrompt, ScoreActivation
 from .settings import ClassifierSettings
 
 
-class OpenVocabularyClassifier(ABC):
+class OpenVocabularyClassifier:
     """
-    Common base of every open-vocabulary image classifier, independent of the inference runtime.
+    Open-vocabulary image classifier on the encoders of ``image_encoding``, whatever the model and runtime.
 
     Images and queries are embedded into one joint space; the logit of an image and an embedding is the cosine
     similarity of their L2-normalized embeddings times ``logit_scale`` plus ``logit_bias``. A text query has one
     embedding per template, and ``settings.aggregation`` merges the embeddings of every class, before or after they are
-    compared with the image, into one class logit; the activation of ``BACKEND`` scores the classes. Subclasses embed
-    images, text queries and prompt layouts and expose the scale and bias of their model; how the model runs (PyTorch,
-    ONNX Runtime, TensorRT, ...) is up to each subclass and its runtime. Everything else, mini-batching, RGB
-    conversion, tiling, scoring and shape checks, is shared here.
+    compared with the image, into one class logit; the activation of ``settings.backend`` scores the classes.
 
-    The embeddings and logit aggregation of the ``PROMPT_CACHE_CAPACITY`` prompts used last are kept per prompt and
-    settings, so classifying image after image with one prompt embeds it once and scores each image with a few
-    vectorized operations; replacing ``settings`` prepares the prompt again.
+    Text queries are cached per sentence and visual queries per reference. The embeddings and logit aggregation of the
+    ``PROMPT_CACHE_CAPACITY`` prompts used last are kept per prompt and settings, so classifying image after image with
+    one prompt embeds it once and scores each image with a few vectorized operations; replacing ``settings`` prepares
+    the prompt again.
 
     Images of any mode are converted to RGB; transparent pixels are composited over ``TRANSPARENCY_BACKGROUND``
     (white) instead of keeping the color hidden under them, and single-channel images of more than 8 bits (16-bit,
     32-bit integer or float) are stretched linearly from their lowest to their highest finite value instead of being
-    clipped to 255. With ``settings.image_fit`` set to ``LETTERBOX``, every image, tile and visual reference is then
-    padded to a square of the model's fill color, so square model inputs show the whole image undistorted; models
-    whose input keeps the aspect ratio (``IS_ASPECT_RATIO_KEPT``) take the image as it is.
+    clipped to 255. With ``settings.is_letterboxed``, every image, tile and visual reference is then padded to a square
+    of the mean color of the model, unless the model keeps the aspect ratio by itself (SigLIP 2 NaFlex).
 
-    Image embeddings are pooled as ``settings.image_pooling`` says, so ``embed_images`` returns exactly the
-    embeddings ``classify_images`` scores: ``classify_embeddings(embed_images(images, tiling), prompt)`` equals
-    ``classify_images(images, prompt, tiling)`` and lets many prompts reuse one pass of the image encoder. With a tiling
-    every image has one embedding per view, shape (V, D), and each query keeps its highest logit over the views.
+    ``embed_images`` returns exactly the embeddings ``classify_images`` scores:
+    ``classify_embeddings(embed_images(images, tiling), prompt)`` equals ``classify_images(images, prompt, tiling)`` and
+    lets many prompts reuse one pass of the image encoder. With a tiling every image has one embedding per view, shape
+    (V, D), and each query keeps its highest logit over the views.
 
     Attributes
     ----------
     settings : ClassifierSettings
-        Backend, weights, pooling, text templates, batching, device and precision.
+        Settings of the classifier. The templates, aggregation, letterboxing and batch size may be replaced after
+        loading.
     """
 
-    BACKEND: ClassVar[ClassifierBackend]
     TRANSPARENCY_BACKGROUND: ClassVar[tuple[int, int, int]] = (255, 255, 255)
     UNIT_NORM_TOLERANCE: ClassVar[float] = 1e-3
-    MAX_CHANNEL_VALUE: ClassVar[float] = 255.0
-    IS_ASPECT_RATIO_KEPT: ClassVar[bool] = False
     PROMPT_CACHE_CAPACITY: ClassVar[int] = 8
+    SENTENCE_CACHE_CAPACITY: ClassVar[int] = 16384
 
-    def __init__(self, settings: ClassifierSettings) -> None:
+    def __init__(self, settings: ClassifierSettings, encoder: ImageEncoder) -> None:
         """
         Parameters
         ----------
         settings : ClassifierSettings
-            Backend, weights, pooling, text templates, batching, device and precision.
+            Settings of the classifier.
+        encoder : ImageEncoder
+            Image encoder with its text encoder, loaded from ``settings.encoder``.
 
         Raises
         ------
         ValueError
-            If the settings are for another backend.
+            If ``encoder`` embeds no texts.
+        TypeError
+            If the image processor of ``encoder`` has no RGB mean color.
         """
-        if settings.backend is not self.BACKEND:
-            raise ValueError(f"{type(self).__name__} needs {self.BACKEND} settings. got {settings.backend}")
+        if encoder.text_encoder is None:
+            raise ValueError(f"{encoder.settings.weights} embeds images only; classifying needs a text encoder too.")
         self.settings: ClassifierSettings = settings
+        self._image_encoder: ImageEncoder = encoder
+        self._text_encoder: TextEncoder = encoder.text_encoder
+        self._letterbox: Letterbox = Letterbox(self._mean_color(encoder))
+        self._query_embeddings: QueryEmbeddingStore = QueryEmbeddingStore(
+            embed_sentences=self._embed_sentences,
+            embed_references=self._embed_references,
+            sentence_cache_capacity=self.SENTENCE_CACHE_CAPACITY,
+        )
         self._prepared_prompts: Callable[[Prompt, ClassifierSettings], PreparedPrompt] = lru_cache(
             maxsize=self.PROMPT_CACHE_CAPACITY
         )(self._prepare_prompt)
 
     @property
-    def batch_size(self) -> int:
-        """
-        Number of images processed per forward pass.
-
-        Returns
-        -------
-        int
-            Mini-batch size of the image encoder.
-        """
-        return self.settings.batch_size
-
-    @property
-    def image_pooling(self) -> ImagePooling:
-        """
-        Pooling producing the image embeddings.
-
-        Returns
-        -------
-        ImagePooling
-            Configured pooling.
-        """
-        return self.settings.image_pooling
-
-    @property
-    def score_activation(self) -> ScoreActivation:
-        """
-        Activation turning class logits into scores.
-
-        Returns
-        -------
-        ScoreActivation
-            Activation of ``BACKEND``.
-        """
-        return self.BACKEND.score_activation
-
-    @property
-    @abstractmethod
     def logit_scale(self) -> float:
         """
         Factor turning cosine similarities into logits.
@@ -124,9 +97,9 @@ class OpenVocabularyClassifier(ABC):
         float
             Exponentiated learned temperature of the model.
         """
+        return self._text_encoder.logit_scale
 
     @property
-    @abstractmethod
     def logit_bias(self) -> float:
         """
         Offset added to the scaled cosine similarities.
@@ -136,66 +109,7 @@ class OpenVocabularyClassifier(ABC):
         float
             Learned bias of the model, ``0.0`` for a model without one.
         """
-
-    @property
-    @abstractmethod
-    def _letterbox_fill_color(self) -> tuple[int, int, int]:
-        """
-        Color padding letterboxed images.
-
-        Returns
-        -------
-        tuple[int, int, int]
-            RGB color, normally the mean color the model normalizes its input by.
-        """
-
-    @abstractmethod
-    def _embed_mini_batch(self, images: Sequence[Image.Image]) -> Float64Array:
-        """
-        Embed at most ``batch_size`` RGB images.
-
-        Parameters
-        ----------
-        images : Sequence[Image.Image]
-            RGB images.
-
-        Returns
-        -------
-        Float64Array
-            L2-normalized image embeddings in input order, shape (B, D).
-        """
-
-    @abstractmethod
-    def _embed_texts(self, texts: Sequence[str]) -> Float64Array:
-        """
-        Embed stripped, non-blank text queries through the text templates.
-
-        Parameters
-        ----------
-        texts : Sequence[str]
-            Text queries.
-
-        Returns
-        -------
-        Float64Array
-            L2-normalized text embeddings in input order, shape (T, D).
-        """
-
-    @abstractmethod
-    def _embed_layout(self, layout: EmbeddingLayout) -> Float64Array:
-        """
-        Embed every entry of a prompt layout.
-
-        Parameters
-        ----------
-        layout : EmbeddingLayout
-            Embeddings of a prompt with text queries, visual queries or both.
-
-        Returns
-        -------
-        Float64Array
-            L2-normalized embeddings in embedding-id order, shape (E, D).
-        """
+        return self._text_encoder.logit_bias
 
     def classify(self, image: Image.Image, prompt: Prompt, tiling: ImageTiling | None = None) -> ClassificationResult:
         """
@@ -242,8 +156,6 @@ class OpenVocabularyClassifier(ABC):
         ------
         ValueError
             If ``images`` is empty.
-        RuntimeError
-            If the model does not return one embedding per image or query.
         """
         self._validate_images(images)
         return list(self.iter_classify_images(images, prompt, tiling))
@@ -271,11 +183,6 @@ class OpenVocabularyClassifier(ABC):
         ------
         ClassificationResult
             Result of each image, in input order; nothing for an empty stream.
-
-        Raises
-        ------
-        RuntimeError
-            If the model does not return one embedding per image or query.
         """
         prepared_prompt: PreparedPrompt = self._prepared_prompts(prompt, self.settings)
         for image_embeddings in self._iter_embedding_batches(images, tiling):
@@ -351,7 +258,7 @@ class OpenVocabularyClassifier(ABC):
         """
         Embed many images into the joint image-text space, processed in mini-batches.
 
-        The embeddings are those scored against the prompt queries, pooled as ``image_pooling`` says, so dot products
+        The embeddings are those scored against the prompt queries, so dot products
         compare images with each other (``embed_images``) or with text (``embed_texts``) in the space the classifier
         uses, and ``classify_embeddings`` classifies them later.
 
@@ -372,8 +279,6 @@ class OpenVocabularyClassifier(ABC):
         ------
         ValueError
             If ``images`` is empty.
-        RuntimeError
-            If the model does not return one embedding per image.
         """
         self._validate_images(images)
         image_embeddings: Float64Array = np.concatenate(list(self._iter_embedding_batches(images, tiling)))
@@ -397,11 +302,6 @@ class OpenVocabularyClassifier(ABC):
         Float64Array
             L2-normalized embedding of each image, shape (D,), or (V, D) with a tiling, in input order; nothing for
             an empty stream.
-
-        Raises
-        ------
-        RuntimeError
-            If the model does not return one embedding per image.
         """
         for image_embeddings in self._iter_embedding_batches(images, tiling):
             yield from image_embeddings
@@ -427,14 +327,14 @@ class OpenVocabularyClassifier(ABC):
         Raises
         ------
         ValueError
-            If ``texts`` is empty or a text is blank.
-        RuntimeError
-            If the model does not return one embedding per text.
+            If ``texts`` is empty, or a text is blank or longer than the text model reads.
         """
         if not texts:
             raise ValueError("texts must contain at least one text.")
         stripped_texts: list[str] = [TextQuery(text).text for text in texts]
-        return self._checked_embeddings(self._embed_texts(stripped_texts), len(stripped_texts))
+        return self._to_array(
+            self._query_embeddings.embed_texts(stripped_texts, TextTemplates(self.settings.text_templates))
+        )
 
     def embedding_layout(self, prompt: Prompt) -> EmbeddingLayout:
         """
@@ -450,7 +350,7 @@ class OpenVocabularyClassifier(ABC):
         EmbeddingLayout
             Embeddings ordered by class, after the ``EMBEDDING`` aggregation steps.
         """
-        return self._embedding_layout(prompt, self.settings)
+        return self._prepared_prompts(prompt, self.settings).layout
 
     def embed_prompt(self, prompt: Prompt) -> Float64Array:
         """
@@ -466,76 +366,66 @@ class OpenVocabularyClassifier(ABC):
         Float64Array
             Read-only L2-normalized embeddings in the embedding-id order of ``embedding_layout(prompt)``, shape
             (E, D); cached, so embedding the prompt again returns the same array.
-
-        Raises
-        ------
-        RuntimeError
-            If the model does not return one embedding per entry of the layout.
         """
         return self._prepared_prompts(prompt, self.settings).embeddings
 
     def _iter_embedding_batches(
         self, images: Iterable[Image.Image], tiling: ImageTiling | None
     ) -> Iterator[Float64Array]:
-        match tiling:
-            case None:
-                for mini_batch in batched(images, self.batch_size):
-                    yield self._embed_checked(mini_batch)
-            case ImageTiling():
-                images_per_batch: int = max(1, self.batch_size // tiling.view_count)
-                for image_batch in batched(images, images_per_batch):
-                    views: list[Image.Image] = [
-                        view for image in image_batch for view in tiling.views(self._to_rgb(image))
-                    ]
-                    view_embeddings: Float64Array = np.concatenate(
-                        [self._embed_checked(mini_batch) for mini_batch in batched(views, self.batch_size)]
-                    )
-                    yield view_embeddings.reshape(len(image_batch), tiling.view_count, -1)
+        batch_size: int = self.settings.encoder.execution.batch_size
+        if tiling is None:
+            for mini_batch in batched(images, batch_size):
+                yield self._to_array(self._embed_tensors(mini_batch))
+            return
+        for image_batch in batched(images, max(1, batch_size // tiling.view_count)):
+            views: list[Image.Image] = [view for image in image_batch for view in tiling.views(self._to_rgb(image))]
+            view_embeddings: torch.Tensor = torch.cat(
+                [self._embed_tensors(mini_batch) for mini_batch in batched(views, batch_size)]
+            )
+            yield self._to_array(view_embeddings).reshape(len(image_batch), tiling.view_count, -1)
 
     def _prepare_prompt(self, prompt: Prompt, settings: ClassifierSettings) -> PreparedPrompt:
-        layout: EmbeddingLayout = self._embedding_layout(prompt, settings)
-        embeddings: Float64Array = self._checked_embeddings(self._embed_layout(layout), len(layout))
+        layout: EmbeddingLayout = EmbeddingLayout(prompt, TextTemplates(settings.text_templates), settings.aggregation)
+        embeddings: Float64Array = self._to_array(self._query_embeddings.embed(layout))
         embeddings.setflags(write=False)
         return PreparedPrompt(
             layout=layout,
-            aggregation=LogitAggregation.of(layout),
+            aggregation=LogitAggregation(layout.entries, layout.aggregation),
             embeddings=embeddings,
         )
 
-    def _embed_checked(self, images: Sequence[Image.Image]) -> Float64Array:
-        return self._checked_embeddings(
-            self._embed_mini_batch([self._prepare_image(image) for image in images]), len(images)
-        )
+    def _embed_tensors(self, images: Sequence[Image.Image]) -> torch.Tensor:
+        embeddings: torch.Tensor = self._image_encoder.encode_tensors(
+            [self._prepare_image(image) for image in images]
+        ).global_feature
+        return torch.nn.functional.normalize(embeddings.cpu(), dim=-1)
+
+    def _embed_references(self, references: Sequence[VisualReference]) -> torch.Tensor:
+        return self._embed_tensors([reference.image for reference in references])
+
+    def _embed_sentences(self, sentences: Sequence[str]) -> torch.Tensor:
+        # A query cut to the text positions would be scored as another one, so it is refused.
+        return self._text_encoder.encode_tensors(sentences, is_truncated=False).cpu()
 
     def _prepare_image(self, image: Image.Image) -> Image.Image:
         rgb_image: Image.Image = self._to_rgb(image)
-        match self.settings.image_fit:
-            case ImageFit.LETTERBOX if not self.IS_ASPECT_RATIO_KEPT:
-                return Letterbox(self._letterbox_fill_color).apply(rgb_image)
-            case ImageFit.LETTERBOX | ImageFit.NATIVE:
-                return rgb_image
+        is_padded: bool = self.settings.is_letterboxed and self._image_encoder.is_grid_shared
+        return self._letterbox.apply(rgb_image) if is_padded else rgb_image
 
     def _logits(self, image_embeddings: Float64Array, prompt_embeddings: Float64Array) -> Float64Array:
-        logits: Float64Array = image_embeddings @ prompt_embeddings.T * self.logit_scale + self.logit_bias
-        return logits if logits.ndim == 2 else logits.max(axis=1)
+        view_logits: Float64Array = image_embeddings @ prompt_embeddings.T * self.logit_scale + self.logit_bias
+        logits: Float64Array = view_logits if view_logits.ndim == 2 else view_logits.max(axis=1)
+        logits.setflags(write=False)
+        return logits
 
     def _result(self, embedding_logits: Float64Array, prepared_prompt: PreparedPrompt) -> ClassificationResult:
         return ClassificationResult(
             layout=prepared_prompt.layout,
-            aggregation=prepared_prompt.aggregation,
             embedding_logits=embedding_logits,
-            score_activation=self.score_activation,
+            class_scores=prepared_prompt.aggregation.score(
+                embedding_logits, ScoreActivation.of(self.settings.encoder.backend)
+            ),
         )
-
-    @staticmethod
-    def _embedding_layout(prompt: Prompt, settings: ClassifierSettings) -> EmbeddingLayout:
-        return EmbeddingLayout.of(prompt, TextTemplates(settings.text_templates), settings.aggregation)
-
-    @staticmethod
-    def _checked_embeddings(embeddings: Float64Array, expected_count: int) -> Float64Array:
-        if embeddings.ndim != 2 or embeddings.shape[0] != expected_count:
-            raise RuntimeError(f"expected embeddings of shape ({expected_count}, D). got {embeddings.shape}")
-        return embeddings
 
     @staticmethod
     def _validate_images(images: Sequence[Image.Image]) -> None:
@@ -544,9 +434,22 @@ class OpenVocabularyClassifier(ABC):
 
     @classmethod
     def _to_rgb(cls, image: Image.Image) -> Image.Image:
-        # Imported here because it loads OpenCV and PyTorch, which importing this package does not need.
-        from image_container import HighBitDepth, PILImageContainer
-
         return PILImageContainer.from_pil(
             image, background=cls.TRANSPARENCY_BACKGROUND, high_bit_depth=HighBitDepth.STRETCH
         ).value
+
+    @staticmethod
+    def _to_array(embeddings: torch.Tensor) -> Float64Array:
+        return embeddings.numpy().astype(np.float64)
+
+    @staticmethod
+    def _mean_color(encoder: ImageEncoder) -> tuple[int, int, int]:
+        image_mean: object = getattr(encoder.image_processor, "image_mean", None)
+        means: list[object] = (
+            list(cast(Sequence[object], image_mean)) if isinstance(image_mean, list | tuple) else [image_mean] * 3
+        )
+        channel_means: list[float] = [float(mean) for mean in means if isinstance(mean, float | int)]
+        if len(channel_means) != 3 or len(means) != 3:
+            raise TypeError(f"the image processor has no RGB image_mean. got {image_mean!r}")
+        red, green, blue = (round(min(max(mean, 0.0), 1.0) * 255.0) for mean in channel_means)
+        return red, green, blue

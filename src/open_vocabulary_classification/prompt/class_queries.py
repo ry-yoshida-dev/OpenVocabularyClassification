@@ -4,7 +4,6 @@ from dataclasses import InitVar, dataclass, field
 import numpy as np
 from array_type import Int64Array
 
-from .kind import PromptKind
 from .queries import PromptQuery, TextQuery, VisualQuery
 from .visual_reference import VisualReference
 
@@ -103,18 +102,6 @@ class Prompt:
             One ``TextQuery`` per class, reading the class name.
         """
         return cls.from_texts({class_name: (class_name,) for class_name in class_names})
-
-    @property
-    def kinds(self) -> frozenset[PromptKind]:
-        """
-        Kinds of the queries in the prompt.
-
-        Returns
-        -------
-        frozenset[PromptKind]
-            ``TEXT`` if any text query is given, ``VISUAL`` if any visual query is given.
-        """
-        return frozenset(query.kind for query in self.queries)
 
     @property
     def class_query_ids(self) -> tuple[Int64Array, ...]:

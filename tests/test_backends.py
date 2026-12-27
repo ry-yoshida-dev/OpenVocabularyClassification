@@ -1,4 +1,5 @@
 import shutil
+from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
@@ -6,8 +7,10 @@ import numpy as np
 import pytest
 import torch
 from array_type import Float64Array
-from image_encoding import ImageEncoder
+from image_encoding import EncoderBackend, EncoderLoader, ImageEncoder
+from inference_engine import Device, Precision, RuntimeSettings
 from PIL import Image
+from settings_builder import classifier_settings
 from transformers import (
     AutoModel,
     AutoProcessor,
@@ -22,20 +25,15 @@ from transformers.modeling_outputs import BaseModelOutputWithPooling
 
 from open_vocabulary_classification import (
     ClassificationResult,
-    ClassifierBackend,
+    ClassifierLoader,
     ClassifierSettings,
-    Device,
-    ImageFit,
-    ImagePooling,
     ImageTiling,
     Letterbox,
     OpenVocabularyClassifier,
-    Precision,
     Prompt,
     VisualQuery,
     VisualReference,
 )
-from open_vocabulary_classification.backends import ClipClassifier, Siglip2NaFlexClassifier, SiglipClassifier
 
 type DualEncoderModel = CLIPModel | MetaClip2Model | SiglipModel | Siglip2Model
 
@@ -46,34 +44,31 @@ IMAGES: list[Image.Image] = [
     Image.fromarray(RANDOM.integers(0, 256, (24, 24, 3), dtype=np.uint8)),
 ]
 CLASS_NAMES: tuple[str, ...] = ("cat", "dog", "a cat")
-BACKENDS: dict[str, ClassifierBackend] = {
-    "clip": ClassifierBackend.CLIP,
-    "metaclip_2": ClassifierBackend.CLIP,
-    "siglip": ClassifierBackend.SIGLIP,
-    "siglip2": ClassifierBackend.SIGLIP,
-}
-NATIVE_POOLINGS: dict[ClassifierBackend, ImagePooling] = {
-    ClassifierBackend.CLIP: ImagePooling.CLASS_TOKEN,
-    ClassifierBackend.SIGLIP: ImagePooling.ATTENTION,
+BACKENDS: dict[str, EncoderBackend] = {
+    "clip": EncoderBackend.CLIP,
+    "metaclip_2": EncoderBackend.CLIP,
+    "siglip": EncoderBackend.SIGLIP,
+    "siglip2": EncoderBackend.SIGLIP,
 }
 
 
 def build_classifier(
     checkpoint_directory: Path,
     name: str,
-    image_pooling: ImagePooling | None = None,
+    is_patch_mean_embedded: bool = False,
     batch_size: int = 8,
-    image_fit: ImageFit = ImageFit.NATIVE,
+    is_letterboxed: bool = False,
 ) -> OpenVocabularyClassifier:
-    backend: ClassifierBackend = BACKENDS[name]
-    return ClassifierSettings(
-        backend=backend,
-        weights_path=str(checkpoint_directory / name),
-        image_pooling=NATIVE_POOLINGS[backend] if image_pooling is None else image_pooling,
-        image_fit=image_fit,
-        batch_size=batch_size,
-        device=Device.CPU,
-    ).build()
+    backend: EncoderBackend = BACKENDS[name]
+    return ClassifierLoader.load(
+        classifier_settings(
+            backend,
+            checkpoint_directory / name,
+            is_patch_mean_embedded=is_patch_mean_embedded,
+            is_letterboxed=is_letterboxed,
+            execution=RuntimeSettings(batch_size=batch_size, device=Device.CPU),
+        )
+    )
 
 
 def load_reference_model(checkpoint_directory: Path, name: str) -> tuple[DualEncoderModel, ProcessorMixin]:
@@ -101,36 +96,13 @@ def pooled_output(outputs: object) -> torch.Tensor:
     return outputs.pooler_output
 
 
-@pytest.mark.parametrize(
-    ("name", "classifier_type"),
-    [
-        ("clip", ClipClassifier),
-        ("metaclip_2", ClipClassifier),
-        ("siglip", SiglipClassifier),
-        ("siglip2", Siglip2NaFlexClassifier),
-    ],
-)
-def test_architecture_follows_model_type(
-    checkpoint_directory: Path, name: str, classifier_type: type[OpenVocabularyClassifier]
-) -> None:
-    assert type(build_classifier(checkpoint_directory, name)) is classifier_type
-
-
 def test_checkpoint_of_another_family_is_rejected(checkpoint_directory: Path) -> None:
-    clip: ClassifierSettings = ClassifierSettings(
-        backend=ClassifierBackend.CLIP,
-        weights_path=str(checkpoint_directory / "siglip"),
-        image_pooling=ImagePooling.CLASS_TOKEN,
-    )
+    clip: ClassifierSettings = classifier_settings(EncoderBackend.CLIP, checkpoint_directory / "siglip")
     with pytest.raises(ValueError, match="siglip"):
-        clip.build()
-    siglip: ClassifierSettings = ClassifierSettings(
-        backend=ClassifierBackend.SIGLIP,
-        weights_path=str(checkpoint_directory / "metaclip_2"),
-        image_pooling=ImagePooling.ATTENTION,
-    )
+        ClassifierLoader.load(clip)
+    siglip: ClassifierSettings = classifier_settings(EncoderBackend.SIGLIP, checkpoint_directory / "metaclip_2")
     with pytest.raises(ValueError, match="metaclip_2"):
-        siglip.build()
+        ClassifierLoader.load(siglip)
 
 
 @pytest.mark.parametrize("name", list(BACKENDS))
@@ -150,18 +122,18 @@ def test_query_logits_match_the_model_logits(checkpoint_directory: Path, name: s
     model, processor = load_reference_model(checkpoint_directory, name)
     with torch.inference_mode():
         inputs: BatchEncoding = preprocess(processor, list(CLASS_NAMES))
-        if BACKENDS[name] is ClassifierBackend.SIGLIP:
+        if BACKENDS[name] is EncoderBackend.SIGLIP:
             inputs.pop("attention_mask", None)
         expected: torch.Tensor = cast(torch.Tensor, model(**inputs).logits_per_image)
     results: list[ClassificationResult] = build_classifier(checkpoint_directory, name).classify_images(
         IMAGES, Prompt.from_class_names(CLASS_NAMES)
     )
     np.testing.assert_allclose(np.stack([result.embedding_logits for result in results]), expected.numpy(), atol=1e-4)
-    scores: Float64Array = results[0].scores
+    scores: Float64Array = results[0].class_scores.scores
     match BACKENDS[name]:
-        case ClassifierBackend.CLIP:
+        case EncoderBackend.CLIP:
             assert scores.sum() == pytest.approx(1.0)
-        case ClassifierBackend.SIGLIP:
+        case _:
             np.testing.assert_allclose(scores, 1.0 / (1.0 + np.exp(-results[0].embedding_logits)))
 
 
@@ -174,7 +146,7 @@ def test_clip_patch_mean_projects_the_mean_of_normalized_patch_tokens(checkpoint
         assert tokens is not None
         patch_mean: torch.Tensor = model.vision_model.post_layernorm(tokens[:, 1:]).mean(dim=1)
         expected: Float64Array = normalized(model.visual_projection(patch_mean))
-    embeddings: Float64Array = build_classifier(checkpoint_directory, "clip", ImagePooling.PATCH_MEAN).embed_images(
+    embeddings: Float64Array = build_classifier(checkpoint_directory, "clip", is_patch_mean_embedded=True).embed_images(
         IMAGES
     )
     np.testing.assert_allclose(embeddings, expected, atol=1e-5)
@@ -185,21 +157,17 @@ def test_clip_patch_mean_projects_the_mean_of_normalized_patch_tokens(checkpoint
 def test_clip_without_image_processor_is_preprocessed_as_openai_clip(checkpoint_directory: Path) -> None:
     weights_path: Path = checkpoint_directory / "clip_without_image_processor"
     assert not (weights_path / "preprocessor_config.json").exists()
-    classifier: OpenVocabularyClassifier = ClassifierSettings(
-        backend=ClassifierBackend.CLIP,
-        weights_path=str(weights_path),
-        image_pooling=ImagePooling.CLASS_TOKEN,
-        image_fit=ImageFit.NATIVE,
-        device=Device.CPU,
-    ).build()
+    classifier: OpenVocabularyClassifier = ClassifierLoader.load(
+        classifier_settings(EncoderBackend.CLIP, weights_path, is_letterboxed=False)
+    )
     reference: OpenVocabularyClassifier = build_classifier(checkpoint_directory, "clip")
     np.testing.assert_allclose(classifier.embed_images(IMAGES), reference.embed_images(IMAGES), atol=1e-6)
     np.testing.assert_allclose(classifier.embed_texts(CLASS_NAMES), reference.embed_texts(CLASS_NAMES), atol=1e-6)
 
 
-@pytest.mark.parametrize("image_pooling", [ImagePooling.ATTENTION, ImagePooling.PATCH_MEAN])
-def test_naflex_padding_does_not_change_embeddings(checkpoint_directory: Path, image_pooling: ImagePooling) -> None:
-    classifier: OpenVocabularyClassifier = build_classifier(checkpoint_directory, "siglip2", image_pooling)
+@pytest.mark.parametrize("is_patch_mean_embedded", [False, True])
+def test_naflex_padding_does_not_change_embeddings(checkpoint_directory: Path, is_patch_mean_embedded: bool) -> None:
+    classifier: OpenVocabularyClassifier = build_classifier(checkpoint_directory, "siglip2", is_patch_mean_embedded)
     batched: Float64Array = classifier.embed_images(IMAGES)
     one_by_one: Float64Array = np.stack([classifier.embed_image(image) for image in IMAGES])
     np.testing.assert_allclose(batched, one_by_one, atol=1e-5)
@@ -207,7 +175,7 @@ def test_naflex_padding_does_not_change_embeddings(checkpoint_directory: Path, i
 
 @pytest.mark.parametrize("name", list(BACKENDS))
 def test_patch_mean_is_offered_by_every_backend(checkpoint_directory: Path, name: str) -> None:
-    classifier: OpenVocabularyClassifier = build_classifier(checkpoint_directory, name, ImagePooling.PATCH_MEAN)
+    classifier: OpenVocabularyClassifier = build_classifier(checkpoint_directory, name, is_patch_mean_embedded=True)
     native: Float64Array = build_classifier(checkpoint_directory, name).embed_images(IMAGES)
     embeddings: Float64Array = classifier.embed_images(IMAGES)
     assert embeddings.shape == native.shape
@@ -257,7 +225,7 @@ def test_embed_texts_matches_the_model_text_features(checkpoint_directory: Path,
         tokens: BatchEncoding = processor.tokenizer(
             list(CLASS_NAMES), padding="max_length", max_length=12, return_tensors="pt"
         )
-        if BACKENDS[name] is ClassifierBackend.SIGLIP:
+        if BACKENDS[name] is EncoderBackend.SIGLIP:
             tokens.pop("attention_mask", None)
         expected: Float64Array = normalized(pooled_output(cast(object, model.get_text_features(**tokens))))
     classifier: OpenVocabularyClassifier = build_classifier(checkpoint_directory, name)
@@ -277,15 +245,15 @@ def test_tiling_never_lowers_the_whole_image_logits(checkpoint_directory: Path, 
 
 @pytest.mark.parametrize("name", list(BACKENDS))
 def test_bfloat16_embeddings_stay_close_to_float32(checkpoint_directory: Path, name: str) -> None:
-    backend: ClassifierBackend = BACKENDS[name]
-    classifier: OpenVocabularyClassifier = ClassifierSettings(
-        backend=backend,
-        weights_path=str(checkpoint_directory / name),
-        image_pooling=backend.trained_image_pooling,
-        image_fit=ImageFit.NATIVE,
-        device=Device.CPU,
-        precision=Precision.BFLOAT16,
-    ).build()
+    backend: EncoderBackend = BACKENDS[name]
+    classifier: OpenVocabularyClassifier = ClassifierLoader.load(
+        classifier_settings(
+            backend,
+            checkpoint_directory / name,
+            is_letterboxed=False,
+            execution=RuntimeSettings(device=Device.CPU, precision=Precision.BFLOAT16),
+        )
+    )
     embeddings: Float64Array = classifier.embed_images(IMAGES)
     assert embeddings.dtype == np.float64
     float32_classifier: OpenVocabularyClassifier = build_classifier(checkpoint_directory, name)
@@ -302,38 +270,30 @@ def test_letterbox_embeds_the_image_padded_with_the_mean_color(checkpoint_direct
     red, green, blue = (round(float(mean) * 255.0) for mean in cast(tuple[float, float, float], image_mean))
     padded: list[Image.Image] = [Letterbox((red, green, blue)).apply(image) for image in IMAGES]
     expected: Float64Array = build_classifier(checkpoint_directory, name).embed_images(padded)
-    letterboxed: OpenVocabularyClassifier = build_classifier(checkpoint_directory, name, image_fit=ImageFit.LETTERBOX)
+    letterboxed: OpenVocabularyClassifier = build_classifier(checkpoint_directory, name, is_letterboxed=True)
     np.testing.assert_allclose(letterboxed.embed_images(IMAGES), expected, atol=1e-5)
     assert not np.allclose(build_classifier(checkpoint_directory, name).embed_images(IMAGES), expected, atol=1e-3)
 
 
 def test_letterbox_keeps_naflex_images_as_they_are(checkpoint_directory: Path) -> None:
-    letterboxed: OpenVocabularyClassifier = build_classifier(
-        checkpoint_directory, "siglip2", image_fit=ImageFit.LETTERBOX
-    )
+    letterboxed: OpenVocabularyClassifier = build_classifier(checkpoint_directory, "siglip2", is_letterboxed=True)
     native: Float64Array = build_classifier(checkpoint_directory, "siglip2").embed_images(IMAGES)
     np.testing.assert_allclose(letterboxed.embed_images(IMAGES), native, atol=1e-6)
 
 
 @pytest.mark.parametrize("name", ["clip", "siglip"])
 def test_letterbox_applies_to_visual_references(checkpoint_directory: Path, name: str) -> None:
-    classifier: OpenVocabularyClassifier = build_classifier(checkpoint_directory, name, image_fit=ImageFit.LETTERBOX)
+    classifier: OpenVocabularyClassifier = build_classifier(checkpoint_directory, name, is_letterboxed=True)
     prompt: Prompt = Prompt({"image": (VisualQuery((VisualReference(IMAGES[0]),)),)})
     np.testing.assert_allclose(classifier.embed_prompt(prompt), classifier.embed_images(IMAGES[:1]), atol=1e-6)
 
 
 def test_classifier_needs_a_text_encoder(checkpoint_directory: Path) -> None:
-    settings: ClassifierSettings = ClassifierSettings(
-        backend=ClassifierBackend.CLIP,
-        weights_path=str(checkpoint_directory / "clip"),
-        image_pooling=ImagePooling.CLASS_TOKEN,
-        device=Device.CPU,
-    )
-    encoder: ImageEncoder = settings.encoder_settings().build()
-    assert ClipClassifier(settings, encoder).embed_texts(CLASS_NAMES).shape == (3, 16)
-    encoder.text_encoder = None
+    settings: ClassifierSettings = classifier_settings(EncoderBackend.CLIP, checkpoint_directory / "clip")
+    encoder: ImageEncoder = EncoderLoader.load(settings.encoder)
+    assert OpenVocabularyClassifier(settings, encoder).embed_texts(CLASS_NAMES).shape == (3, 16)
     with pytest.raises(ValueError, match="needs a text encoder"):
-        ClipClassifier(settings, encoder)
+        OpenVocabularyClassifier(settings, replace(encoder, text_encoder=None))
 
 
 def test_weights_without_safetensors_are_read(checkpoint_directory: Path, tmp_path: Path) -> None:

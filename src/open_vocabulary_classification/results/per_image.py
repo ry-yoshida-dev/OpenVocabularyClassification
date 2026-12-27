@@ -1,31 +1,24 @@
 from collections.abc import Iterator
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import numpy as np
 from array_type import Float64Array, Int64Array
 
-from ..options import ScoreActivation
-from ..prompt import EmbeddingEntry, EmbeddingLayout, Prompt
-from .class_scores import ClassScores
+from ..prompt import EmbeddingLayout, EntryLabel, Prompt
+from ..scoring import ClassScores
 from .classification import Classification
-from .logit_aggregation import LogitAggregation
 from .record import ClassificationRecord
 
 
 @dataclass(frozen=True, eq=False)
 class ClassificationResult:
     """
-    Model-independent class scores for one image.
+    Class scores of one image, with ranking, thresholds and records.
 
-    ``aggregation`` reduces the logits of the embeddings of every class to its candidates, the activation of the
-    classifier turns the logits of every candidate into scores (a softmax shares the score among the candidates of
-    every class), and each class takes its best candidate: its score and logit, as ``ClassScores`` computes them. With
-    one candidate per class this is the activation over the class logits. The matched embedding of a class is the one
-    with the highest logit among those its logit was reduced from; its query and template are reported as matched,
-    e.g. ``"puppy"`` for class ``"dog"``, where the embedding still has a single one. With a method other than ``max``
-    the class logit is not the logit of the matched embedding.
-    Iterating yields every class in class-id order. The arrays are read-only; ``embedding_logits`` is a copy of the
-    given logits.
+    The matched embedding of a class is the one with the highest logit among those its logit was reduced from; its query
+    and template are reported as matched, e.g. ``"puppy"`` for class ``"dog"``, where the embedding still has a single
+    one. With a method other than ``max`` the class logit is not the logit of the matched embedding. Iterating yields
+    every class in class-id order.
 
     A softmax score (CLIP) always favors some class, even for an image showing none of them; add a background class
     such as ``"something else"`` to the prompt, or reject such images with ``filter_by_logit``.
@@ -34,49 +27,16 @@ class ClassificationResult:
     ----------
     layout : EmbeddingLayout
         Embeddings of the prompt that were scored.
-    aggregation : LogitAggregation
-        How the logits of the layout are combined per class.
     embedding_logits : Float64Array
-        Logit of every embedding, shape (E,).
-    score_activation : ScoreActivation
-        Activation turning class logits into scores.
-    class_logits : Float64Array
-        Logit of every class, shape (C,).
-    matched_entry_ids : Int64Array
-        Matched embedding of every class, indexing ``layout.entries``, shape (C,).
-    scores : Float64Array
-        Score of every class in ``[0, 1]``, shape (C,).
-
-    Raises
-    ------
-    ValueError
-        If ``aggregation`` does not hold the labels of the layout, or ``embedding_logits`` does not hold one finite
-        logit per embedding of the layout.
+        Logit of every embedding, shape (E,). Stored with ``layout.entries``, they can be scored again with other
+        aggregation steps by ``LogitAggregation``.
+    class_scores : ClassScores
+        Score, logit and matched embedding of every class.
     """
 
     layout: EmbeddingLayout
-    aggregation: LogitAggregation
     embedding_logits: Float64Array
-    score_activation: ScoreActivation
-    class_logits: Float64Array = field(init=False)
-    matched_entry_ids: Int64Array = field(init=False)
-    scores: Float64Array = field(init=False)
-
-    def __post_init__(self) -> None:
-        if self.aggregation.entry_labels != self.layout.entry_labels:
-            raise ValueError("aggregation must hold the entry labels of the layout.")
-        expected_shape: tuple[int] = (len(self.layout),)
-        if self.embedding_logits.shape != expected_shape:
-            raise ValueError(f"embedding_logits must have shape {expected_shape}. got {self.embedding_logits.shape}")
-        if not bool(np.isfinite(self.embedding_logits).all()):
-            raise ValueError("embedding_logits must be finite.")
-        embedding_logits: Float64Array = self.embedding_logits.astype(np.float64, copy=True)
-        embedding_logits.setflags(write=False)
-        class_scores: ClassScores = ClassScores.of(self.aggregation, embedding_logits, self.score_activation)
-        object.__setattr__(self, "embedding_logits", embedding_logits)
-        object.__setattr__(self, "matched_entry_ids", class_scores.matched_entry_ids)
-        object.__setattr__(self, "class_logits", class_scores.class_logits)
-        object.__setattr__(self, "scores", class_scores.scores)
+    class_scores: ClassScores
 
     def __len__(self) -> int:
         return len(self.prompt.class_names)
@@ -142,12 +102,12 @@ class ClassificationResult:
         """
         if not 0 <= class_id < len(self):
             raise IndexError(f"class_id must be in [0, {len(self)}). got {class_id}")
-        matched_entry: EmbeddingEntry = self.layout.entries[int(self.matched_entry_ids[class_id])]
+        matched_entry: EntryLabel = self.layout.entries[int(self.class_scores.matched_entry_ids[class_id])]
         return Classification(
             class_id=class_id,
             class_name=self.prompt.class_names[class_id],
-            score=float(self.scores[class_id]),
-            logit=float(self.class_logits[class_id]),
+            score=float(self.class_scores.scores[class_id]),
+            logit=float(self.class_scores.class_logits[class_id]),
             matched_query=None if matched_entry.query_id is None else self.prompt.queries[matched_entry.query_id],
             matched_template=matched_entry.template,
         )
@@ -174,7 +134,7 @@ class ClassificationResult:
         stripped_name: str = class_name.strip()
         if stripped_name not in self.prompt.class_names:
             raise KeyError(f"{stripped_name!r} is not one of {list(self.prompt.class_names)}")
-        return float(self.scores[self.prompt.class_names.index(stripped_name)])
+        return float(self.class_scores.scores[self.prompt.class_names.index(stripped_name)])
 
     def top_k(self, k: int) -> tuple[Classification, ...]:
         """
@@ -223,7 +183,7 @@ class ClassificationResult:
         return tuple(
             self.classification(int(class_id))
             for class_id in self._ranked_class_ids()
-            if self.scores[class_id] >= threshold
+            if self.class_scores.scores[class_id] >= threshold
         )
 
     def filter_by_logit(self, threshold: float) -> tuple[Classification, ...]:
@@ -256,7 +216,7 @@ class ClassificationResult:
         return tuple(
             self.classification(int(class_id))
             for class_id in self._ranked_class_ids()
-            if self.class_logits[class_id] >= threshold
+            if self.class_scores.class_logits[class_id] >= threshold
         )
 
     def to_records(self) -> list[ClassificationRecord]:
@@ -271,4 +231,4 @@ class ClassificationResult:
         return [classification.to_record() for classification in self]
 
     def _ranked_class_ids(self) -> Int64Array:
-        return np.argsort(-self.scores, kind="stable").astype(np.int64)
+        return np.argsort(-self.class_scores.scores, kind="stable").astype(np.int64)

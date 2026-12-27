@@ -20,11 +20,11 @@ dependencies = [
     "numpy",
     "pillow>=10.1",
     "torch",
-    "pyyaml",
     "image-container>=0.4.0",
     "image-encoding>=0.1.0",
     "inference-engine>=0.2.0",
-    "dataclass-initializer>=0.2.0",
+    "dictconfig-handler>=0.3.0",
+    "model-downloader>=0.4.0",
     "array-type>=0.1.0",
 ]
 
@@ -42,6 +42,8 @@ dev = [
     "open-vocabulary-classification[onnx,triton]",
     "transformers>=5.9,<6",
     "pytest>=8.0",
+    "dataclass-initializer>=0.2.0",
+    "pyyaml",
     "types-PyYAML",
     "mypy",
     "basedpyright",
@@ -104,6 +106,8 @@ url = "https://ry-yoshida-dev.github.io/python-index/simple/"
 [tool.uv.sources]
 array-type = {index = "ry-yoshida-dev"}
 dataclass-initializer = {index = "ry-yoshida-dev"}
+dictconfig-handler = {index = "ry-yoshida-dev"}
 image-container = {index = "ry-yoshida-dev"}
 inference-engine = {index = "ry-yoshida-dev"}
 image-encoding = {index = "ry-yoshida-dev"}
+model-downloader = {index = "ry-yoshida-dev"}

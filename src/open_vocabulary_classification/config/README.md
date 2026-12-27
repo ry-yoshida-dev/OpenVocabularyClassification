@@ -2,9 +2,9 @@
 
 ## Overview
 
-Ready-made YAML presets of every supported model, one folder per `ClassifierBackend` value, named by source, model size and input resolution (e.g. `openai_vit_l14_336`, `v2_so400m_patch16_naflex`). Each preset's `classifier` section maps onto the fields of [`ClassifierSettings`](../settings/classifier.py) and uses the pooling its model was trained with and letterboxed images; copy a preset into an application config to change it.
+Ready-made YAML presets of every supported model, one folder per backend, named by source, model size and input resolution (e.g. `openai_vit_l14_336`, `v2_so400m_patch16_naflex`). Each preset's `classifier` section maps onto the fields of [`ClassifierSettings`](../settings.py) and uses letterboxed images; copy a preset into an application config to change it.
 
-Weights keep the license of their publisher and are downloaded from the Hugging Face Hub on first use. MetaCLIP and MetaCLIP 2 (CC BY-NC 4.0) and Apple DFN (Apple Machine Learning Research Model License) are for non-commercial research only; `dfn2b_vit_l14` was published with its untrained temperature, so its softmax scores are flat while its ranking is unaffected.
+The weights are those ImageEncoding pins with their license, downloaded from the Hugging Face Hub on first use. MetaCLIP and MetaCLIP 2 (CC BY-NC 4.0) and Apple DFN (Apple Machine Learning Research Model License) are for non-commercial research only; `dfn2b_vit_l14` was published with its untrained temperature, so its softmax scores are flat while its ranking is unaffected.
 
 ## Components
 
@@ -17,45 +17,56 @@ Weights keep the license of their publisher and are downloaded from the Hugging 
 
 ```yaml
 classifier:
-  backend: clip
-  weights_path: openai/clip-vit-base-patch16
-  image_pooling: class_token
-  runtime: pytorch
-  image_fit: letterbox
+  encoder:
+    backend: clip
+    weights:
+      name: openai/clip-vit-base-patch16
+      license: null
+      revision: null
+      is_pickle_allowed: true
+    features:
+      layers: []
+      is_local_included: false
+      is_layer_normalized: true
+      is_patch_mean_embedded: false
+    execution:
+      device: auto
+      precision: float32
+      batch_size: 32
+      runtime: pytorch
+      onnx_runtime:
+        accelerator: auto
+        tensorrt:
+          is_fp16_enabled: false
+          is_bf16_enabled: false
+          engine_cache_directory: null
+          timing_cache_directory: null
+          max_workspace_bytes: null
+          builder_optimization_level: 3
+        cuda:
+          memory_limit_bytes: null
+          arena_extend_strategy: next_power_of_two
+          convolution_algorithm_search: exhaustive
+          is_tf32_enabled: true
+        coreml:
+          compute_units: all
+          model_format: ml_program
+          specialization_strategy: default
+          is_low_precision_gpu_accumulation_allowed: false
+          model_cache_directory: null
+      triton_url: localhost:8000
+      triton_protocol: http
+  is_letterboxed: true
   text_templates:
     - "a photo of a {}."
     - "a blurry photo of a {}."
     - "a close-up photo of a {}."
   aggregation:
-    - {unit: template, timing: similarity, method: mean}
-    - {unit: prompt, timing: similarity, method: max}
-  batch_size: 32
-  device: auto
-  precision: float32
-  onnx_runtime:
-    accelerator: auto
-    tensorrt:
-      is_fp16_enabled: false
-      is_bf16_enabled: false
-      engine_cache_directory: null
-      timing_cache_directory: null
-      max_workspace_bytes: null
-      builder_optimization_level: 3
-    cuda:
-      memory_limit_bytes: null
-      arena_extend_strategy: next_power_of_two
-      convolution_algorithm_search: exhaustive
-      is_tf32_enabled: true
-    coreml:
-      compute_units: all
-      model_format: ml_program
-      specialization_strategy: default
-      is_low_precision_gpu_accumulation_allowed: false
-      model_cache_directory: null
-  triton_url: localhost:8000
-  triton_protocol: http
+    steps:
+      - {unit: template, timing: similarity, method: mean}
+      - {unit: prompt, timing: similarity, method: max}
 ```
 
 ```python
-settings = PresetCatalog.load(ClassifierBackend.CLIP, "openai_vit_b16")
+settings = CLASSIFIER_PRESETS.load("clip/openai_vit_b16")
 ```

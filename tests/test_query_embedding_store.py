@@ -58,14 +58,14 @@ def build_store(sentence_cache_capacity: int = 16) -> tuple[QueryEmbeddingStore,
 
 
 ENSEMBLED: PromptAggregation = PromptAggregation()
-PER_SENTENCE: PromptAggregation = PromptAggregation.of(
-    [
+PER_SENTENCE: PromptAggregation = PromptAggregation(
+    (
         AggregationStep(AggregationUnit.TEMPLATE, AggregationTiming.SIMILARITY, AggregationMethod.MAX),
         AggregationStep(AggregationUnit.PROMPT, AggregationTiming.SIMILARITY, AggregationMethod.MAX),
-    ]
+    )
 )
-REPRESENTATIVE: PromptAggregation = PromptAggregation.of(
-    [AggregationStep(AggregationUnit.TEMPLATE_AND_PROMPT, AggregationTiming.EMBEDDING, AggregationMethod.MEAN)]
+REPRESENTATIVE: PromptAggregation = PromptAggregation(
+    (AggregationStep(AggregationUnit.TEMPLATE_AND_PROMPT, AggregationTiming.EMBEDDING, AggregationMethod.MEAN),)
 )
 
 
@@ -74,7 +74,7 @@ def layout_of(
     templates: TextTemplates = PLAIN_TEMPLATES,
     prompt_aggregation: PromptAggregation = ENSEMBLED,
 ) -> EmbeddingLayout:
-    return EmbeddingLayout.of(prompt, templates, prompt_aggregation)
+    return EmbeddingLayout(prompt, templates, prompt_aggregation)
 
 
 def build_reference(width: int, height: int) -> VisualReference:
@@ -208,11 +208,11 @@ def test_sentences_are_shared_between_aggregations() -> None:
 
 def test_stacked_embedding_steps_average_the_averages() -> None:
     store, _ = build_store()
-    stacked: PromptAggregation = PromptAggregation.of(
-        [
+    stacked: PromptAggregation = PromptAggregation(
+        (
             AggregationStep(AggregationUnit.TEMPLATE, AggregationTiming.EMBEDDING, AggregationMethod.MEAN),
             AggregationStep(AggregationUnit.PROMPT, AggregationTiming.EMBEDDING, AggregationMethod.MEAN),
-        ]
+        )
     )
     prompt: Prompt = Prompt.from_texts({"pet": ("cat", "dog")})
     cat: torch.Tensor = torch.nn.functional.normalize(torch.tensor([1.0, 0.0]) + torch.tensor([0.0, 1.0]), dim=-1)

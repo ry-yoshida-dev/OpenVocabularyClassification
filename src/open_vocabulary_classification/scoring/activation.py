@@ -2,6 +2,7 @@ from enum import StrEnum
 
 import numpy as np
 from array_type import Float64Array
+from image_encoding import EncoderBackend
 
 
 class ScoreActivation(StrEnum):
@@ -15,11 +16,40 @@ class ScoreActivation(StrEnum):
         other classes and the image is assumed to show exactly one of them.
     SIGMOID : str
         Sigmoid of every class on its own (SigLIP pairwise loss): scores are independent probabilities, so any number
-        of classes, or none, may score high.
+        of classes, or none, may score high. SigLIP was trained on captions, so short phrases often get low scores even
+        when they rank first; compare logits or ranks, or choose thresholds on real data.
     """
 
     SOFTMAX = "softmax"
     SIGMOID = "sigmoid"
+
+    @classmethod
+    def of(cls, backend: EncoderBackend) -> "ScoreActivation":
+        """
+        Find the activation matching the training loss of a model series.
+
+        Parameters
+        ----------
+        backend : EncoderBackend
+            Model series embedding images and texts into one space.
+
+        Returns
+        -------
+        ScoreActivation
+            ``SOFTMAX`` for CLIP, ``SIGMOID`` for SigLIP.
+
+        Raises
+        ------
+        ValueError
+            If the model series does not embed texts.
+        """
+        match backend:
+            case EncoderBackend.CLIP:
+                return cls.SOFTMAX
+            case EncoderBackend.SIGLIP:
+                return cls.SIGMOID
+            case _:
+                raise ValueError(f"classifying needs a model that embeds texts too, clip or siglip. got {backend}")
 
     def apply(self, logits: Float64Array) -> Float64Array:
         """

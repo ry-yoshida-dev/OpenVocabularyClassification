@@ -1,6 +1,7 @@
+from collections.abc import Sequence
 from dataclasses import dataclass
 
-from ..options import AggregationUnit
+from ..aggregation import AggregationUnit
 
 
 @dataclass(frozen=True)
@@ -55,3 +56,28 @@ class EntryLabel:
                 return EntryLabel(self.class_id, None, self.template)
             case AggregationUnit.TEMPLATE_AND_PROMPT:
                 return EntryLabel(self.class_id, None, None)
+
+    @classmethod
+    def grouped(
+        cls, labels: Sequence["EntryLabel"], unit: AggregationUnit
+    ) -> tuple[tuple[int, ...], tuple["EntryLabel", ...]]:
+        """
+        Form the groups one aggregation step merges, numbered by first appearance.
+
+        Parameters
+        ----------
+        labels : Sequence[EntryLabel]
+            Labels of the entries, ordered by class; the groups are then ordered by class too.
+        unit : AggregationUnit
+            Which entries of a class are merged.
+
+        Returns
+        -------
+        tuple[tuple[int, ...], tuple[EntryLabel, ...]]
+            Group of every entry, and the merged label of every group.
+        """
+        group_of_label: dict[EntryLabel, int] = {}
+        group_ids: tuple[int, ...] = tuple(
+            group_of_label.setdefault(label.merged(unit), len(group_of_label)) for label in labels
+        )
+        return group_ids, tuple(group_of_label)

@@ -2,8 +2,8 @@ from dataclasses import dataclass
 
 from array_type import Float64Array
 
-from .prompt import EmbeddingLayout
-from .result import LogitAggregation
+from ..prompt import EmbeddingLayout
+from .logit_aggregation import LogitAggregation
 
 
 @dataclass(frozen=True, eq=False)

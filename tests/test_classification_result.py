@@ -16,7 +16,6 @@ from open_vocabulary_classification import (
     ClassificationRecord,
     ClassificationResult,
     ClassScores,
-    EmbeddingEntry,
     EmbeddingLayout,
     EntryLabel,
     LogitAggregation,
@@ -28,7 +27,7 @@ from open_vocabulary_classification import (
     VisualQuery,
     VisualReference,
 )
-from open_vocabulary_classification.result import LogitSegments
+from open_vocabulary_classification.scoring import LogitGroups
 
 PROMPT: Prompt = Prompt.from_texts({"dog": ("dog", "puppy"), "cat": ("cat",), "bird": ("bird",)})
 QUERY_LOGITS: Float64Array = np.array([1.0, 3.0, 2.0, -1.0], dtype=np.float64)
@@ -43,7 +42,7 @@ def aggregation(*specifications: str) -> PromptAggregation:
     for specification in specifications:
         unit, timing, method = specification.split(":")
         steps.append(AggregationStep(AggregationUnit(unit), AggregationTiming(timing), AggregationMethod(method)))
-    return PromptAggregation.of(steps)
+    return PromptAggregation(tuple(steps))
 
 
 SIMILARITY_MAX: PromptAggregation = aggregation("template:similarity:max", "prompt:similarity:max")
@@ -54,7 +53,7 @@ def build_layout(
     templates: TextTemplates = PLAIN_TEMPLATES,
     prompt_aggregation: PromptAggregation = SIMILARITY_MAX,
 ) -> EmbeddingLayout:
-    return EmbeddingLayout.of(prompt, templates, prompt_aggregation)
+    return EmbeddingLayout(prompt, templates, prompt_aggregation)
 
 
 def scored(
@@ -62,9 +61,8 @@ def scored(
 ) -> ClassificationResult:
     return ClassificationResult(
         layout=layout,
-        aggregation=LogitAggregation.of(layout),
         embedding_logits=embedding_logits,
-        score_activation=score_activation,
+        class_scores=LogitAggregation(layout.entries, layout.aggregation).score(embedding_logits, score_activation),
     )
 
 
@@ -86,13 +84,13 @@ def build_sentence_result(prompt_aggregation: PromptAggregation) -> Classificati
 
 def test_each_class_takes_its_best_query() -> None:
     result: ClassificationResult = build_result(ScoreActivation.SOFTMAX)
-    assert result.class_logits.tolist() == [3.0, 2.0, -1.0]
-    assert result.matched_entry_ids.tolist() == [1, 2, 3]
-    np.testing.assert_allclose(result.scores, np.exp([3.0, 2.0, -1.0]) / np.exp([3.0, 2.0, -1.0]).sum())
+    assert result.class_scores.class_logits.tolist() == [3.0, 2.0, -1.0]
+    assert result.class_scores.matched_entry_ids.tolist() == [1, 2, 3]
+    np.testing.assert_allclose(result.class_scores.scores, np.exp([3.0, 2.0, -1.0]) / np.exp([3.0, 2.0, -1.0]).sum())
     assert result.top == Classification(
         class_id=0,
         class_name="dog",
-        score=float(result.scores[0]),
+        score=float(result.class_scores.scores[0]),
         logit=3.0,
         matched_query=TextQuery("puppy"),
         matched_template="{}",
@@ -143,16 +141,15 @@ def test_score_activations_are_stable_for_large_logits() -> None:
     np.testing.assert_allclose(ScoreActivation.SOFTMAX.apply(np.array([1.0, 1.0])), [0.5, 0.5])
 
 
-def test_arrays_are_read_only_copies() -> None:
+def test_class_scores_are_read_only_copies() -> None:
     query_logits: Float64Array = QUERY_LOGITS.copy()
     result: ClassificationResult = build_result(ScoreActivation.SOFTMAX, query_logits)
     query_logits[0] = 100.0
-    assert result.embedding_logits.tolist() == [1.0, 3.0, 2.0, -1.0]
+    assert result.class_scores.class_logits.tolist() == [3.0, 2.0, -1.0]
     arrays: tuple[np.ndarray[tuple[int], np.dtype[np.generic]], ...] = (
-        result.embedding_logits,
-        result.class_logits,
-        result.matched_entry_ids,
-        result.scores,
+        result.class_scores.class_logits,
+        result.class_scores.matched_entry_ids,
+        result.class_scores.scores,
     )
     for array in arrays:
         with pytest.raises(ValueError, match="read-only"):
@@ -171,7 +168,7 @@ def test_records_are_json_serializable() -> None:
     references: tuple[VisualReference, ...] = tuple(VisualReference(Image.new("RGB", (4, 4))) for _ in range(2))
     prompt: Prompt = Prompt({"dog": (TextQuery("dog"),), "my dog": (VisualQuery(references),)})
     result: ClassificationResult = scored(
-        EmbeddingLayout.of(prompt, PLAIN_TEMPLATES, PromptAggregation()),
+        EmbeddingLayout(prompt, PLAIN_TEMPLATES, PromptAggregation()),
         embedding_logits=np.array([1.0, 2.0]),
         score_activation=ScoreActivation.SIGMOID,
     )
@@ -180,14 +177,12 @@ def test_records_are_json_serializable() -> None:
     assert records[0] == ClassificationRecord(
         class_id=0,
         class_name="dog",
-        score=float(result.scores[0]),
+        score=float(result.class_scores.scores[0]),
         logit=1.0,
-        matched_query_kind="text",
         matched_query_text="dog",
         matched_query_reference_count=None,
         matched_template=None,
     )
-    assert records[1]["matched_query_kind"] == "visual"
     assert records[1]["matched_query_text"] is None
     assert records[1]["matched_query_reference_count"] == 2
     assert json.loads(json.dumps(records)) == records
@@ -230,7 +225,7 @@ def test_matched_entry_follows_the_aggregated_logit() -> None:
     )
     assert result.classification(0).matched_query == TextQuery("puppy")
     assert result.classification(0).logit == pytest.approx(1.0)
-    assert result.matched_entry_ids.tolist()[0] == 2
+    assert result.class_scores.matched_entry_ids.tolist()[0] == 2
 
 
 def test_embedding_steps_merge_the_entries_of_the_layout() -> None:
@@ -240,7 +235,8 @@ def test_embedding_steps_merge_the_entries_of_the_layout() -> None:
         (0, 1, None),
         (1, 2, None),
     ]
-    assert ensembled.entries[1].sentences == ("a photo of a puppy", "a drawing of a puppy")
+    assert ensembled.cells[2:4] == ("a photo of a puppy", "a drawing of a puppy")
+    assert ensembled.embedding_group_ids == ((0, 0, 1, 1, 2, 2),)
     by_template: EmbeddingLayout = build_layout(
         DOG_PROMPT, PHOTO_TEMPLATES, aggregation("prompt:embedding:mean", "template:similarity:max")
     )
@@ -250,11 +246,11 @@ def test_embedding_steps_merge_the_entries_of_the_layout() -> None:
         (1, None, "a photo of a {}"),
         (1, None, "a drawing of a {}"),
     ]
-    assert by_template.entries[0].sentences == ("a photo of a dog", "a photo of a puppy")
+    assert by_template.embedding_group_ids == ((0, 1, 0, 1, 2, 3),)
     representative: EmbeddingLayout = build_layout(
         DOG_PROMPT, PHOTO_TEMPLATES, aggregation("template_and_prompt:embedding:mean")
     )
-    assert [len(entry.sentences) for entry in representative.entries] == [4, 2]
+    assert representative.embedding_group_ids == ((0, 0, 0, 0, 1, 1),)
 
 
 def test_merged_prompts_report_no_matched_query() -> None:
@@ -267,7 +263,7 @@ def test_merged_prompts_report_no_matched_query() -> None:
     assert dog.logit == 2.0
     assert dog.matched_query is None
     assert dog.matched_template == "a drawing of a {}"
-    assert dog.to_record()["matched_query_kind"] is None
+    assert dog.to_record()["matched_query_text"] is None
 
 
 def test_visual_queries_form_a_group_of_their_own_per_template() -> None:
@@ -277,7 +273,8 @@ def test_visual_queries_form_a_group_of_their_own_per_template() -> None:
         prompt, PHOTO_TEMPLATES, aggregation("prompt:embedding:mean", "template:similarity:max")
     )
     assert [entry.template for entry in layout.entries] == ["a photo of a {}", "a drawing of a {}", None]
-    assert layout.entries[2] == EmbeddingEntry(0, None, None, (), (1,))
+    assert layout.entries[2] == EntryLabel(0, None, None)
+    assert layout.cells[2] == VisualQuery((reference,))
     result: ClassificationResult = scored(
         layout,
         embedding_logits=np.array([0.0, 1.0, 5.0]),
@@ -290,14 +287,14 @@ def test_visual_queries_form_a_group_of_their_own_per_template() -> None:
 def test_without_steps_every_sentence_is_a_candidate_and_a_class_takes_its_best() -> None:
     logits: Float64Array = np.array([3.0, 2.0, 2.5, 1.0, 0.0, 4.0])
     result: ClassificationResult = scored(
-        build_layout(DOG_PROMPT, PHOTO_TEMPLATES, PromptAggregation.of([])),
+        build_layout(DOG_PROMPT, PHOTO_TEMPLATES, PromptAggregation(())),
         embedding_logits=logits,
         score_activation=ScoreActivation.SOFTMAX,
     )
     sentence_scores: Float64Array = np.exp(logits) / np.exp(logits).sum()
-    np.testing.assert_allclose(result.scores, [sentence_scores[0], sentence_scores[5]])
-    assert result.class_logits.tolist() == [3.0, 4.0]
-    assert result.matched_entry_ids.tolist() == [0, 5]
+    np.testing.assert_allclose(result.class_scores.scores, [sentence_scores[0], sentence_scores[5]])
+    assert result.class_scores.class_logits.tolist() == [3.0, 4.0]
+    assert result.class_scores.matched_entry_ids.tolist() == [0, 5]
     assert result.top.class_name == "cat"
     assert result.classification(0).matched_template == "a photo of a {}"
 
@@ -308,7 +305,7 @@ def test_a_single_axis_leaves_one_candidate_per_remaining_row_or_column() -> Non
         embedding_logits=np.array([3.0, 2.0, 2.5, 1.0, 0.0, 4.0]),
         score_activation=ScoreActivation.SIGMOID,
     )
-    assert result.class_logits.tolist() == [2.5, 2.0]
+    assert result.class_scores.class_logits.tolist() == [2.5, 2.0]
     assert result.classification(0).matched_query == TextQuery("dog")
 
 
@@ -329,7 +326,7 @@ def test_embedding_steps_must_not_follow_similarity_steps() -> None:
         embedding_logits=np.array([1.0, 2.0, 0.0, -1.0]),
         score_activation=ScoreActivation.SIGMOID,
     )
-    assert result.class_logits.tolist() == [2.0, 0.0]
+    assert result.class_scores.class_logits.tolist() == [2.0, 0.0]
 
 
 def test_stacked_embedding_steps_keep_the_groups_of_every_step() -> None:
@@ -337,24 +334,20 @@ def test_stacked_embedding_steps_keep_the_groups_of_every_step() -> None:
         DOG_PROMPT, PHOTO_TEMPLATES, aggregation("template:embedding:mean", "prompt:embedding:mean")
     )
     assert layout.embedding_group_ids == ((0, 0, 1, 1, 2, 2), (0, 0, 1))
-    assert [len(entry.sentences) for entry in layout.entries] == [4, 2]
+    assert layout.entries == (EntryLabel(0, None, None), EntryLabel(1, None, None))
 
 
-def test_steps_embed_by_mean_only_and_read_from_plain_values() -> None:
+def test_steps_embed_by_mean_only() -> None:
     with pytest.raises(ValueError, match="by mean only"):
         AggregationStep(AggregationUnit.TEMPLATE, AggregationTiming.EMBEDDING, AggregationMethod.MAX)
-    step: AggregationStep = AggregationStep.from_mapping({"unit": "prompt", "timing": "similarity", "method": "median"})
-    assert AggregationStep.from_mapping(step.to_mapping()) == step
-    with pytest.raises(KeyError, match="exactly the keys"):
-        AggregationStep.from_mapping({"unit": "prompt", "timing": "similarity"})
 
 
 @pytest.mark.parametrize("method", list(AggregationMethod))
-def test_segments_match_combining_each_segment_on_its_own(method: AggregationMethod) -> None:
-    labels: list[int] = [0, 0, 0, 1, 2, 2, 2, 2, 3, 3]
-    logits: Float64Array = np.random.default_rng(0).normal(size=len(labels))
-    logits[5] = logits[7] = logits[4:8].max() + 1.0
-    segments: LogitSegments = LogitSegments.of(np.array(labels, dtype=np.int64))
+@pytest.mark.parametrize("group_ids", [[0, 0, 0, 1, 2, 2, 2, 2, 3, 3], [0, 1, 0, 2, 2, 1, 0, 3, 1, 2]])
+def test_groups_match_combining_each_group_on_its_own(method: AggregationMethod, group_ids: list[int]) -> None:
+    logits: Float64Array = np.random.default_rng(0).normal(size=len(group_ids))
+    logits[5] = logits[7] = logits.max() + 1.0
+    groups: LogitGroups = LogitGroups(np.array(group_ids, dtype=np.int64))
     reductions: dict[AggregationMethod, Callable[[Float64Array], float]] = {
         AggregationMethod.MAX: lambda group: float(group.max()),
         AggregationMethod.MEAN: lambda group: float(group.mean()),
@@ -362,9 +355,9 @@ def test_segments_match_combining_each_segment_on_its_own(method: AggregationMet
         AggregationMethod.MIN: lambda group: float(group.min()),
         AggregationMethod.LOGSUMEXP: lambda group: float(np.log(np.exp(group).sum())),
     }
-    groups: list[Float64Array] = [logits[np.array(labels) == label] for label in range(4)]
-    np.testing.assert_allclose(segments.combine(logits, method), [reductions[method](group) for group in groups])
-    assert segments.argmax(logits).tolist() == [int(np.argmax(logits[0:3])), 3, 5, 8 + int(np.argmax(logits[8:]))]
+    members: list[list[int]] = [[index for index, own in enumerate(group_ids) if own == group] for group in range(4)]
+    np.testing.assert_allclose(groups.combine(logits, method), [reductions[method](logits[ids]) for ids in members])
+    assert groups.argmax(logits).tolist() == [ids[int(np.argmax(logits[ids]))] for ids in members]
 
 
 def test_logsumexp_then_softmax_sums_the_softmax_of_every_logit() -> None:
@@ -375,24 +368,7 @@ def test_logsumexp_then_softmax_sums_the_softmax_of_every_logit() -> None:
         score_activation=ScoreActivation.SOFTMAX,
     )
     sentence_scores: Float64Array = np.exp(logits) / np.exp(logits).sum()
-    np.testing.assert_allclose(result.scores, [sentence_scores[:4].sum(), sentence_scores[4:].sum()])
-
-
-def test_singleton_segments_return_the_logits() -> None:
-    segments: LogitSegments = LogitSegments.of(np.array([0, 1, 2], dtype=np.int64))
-    logits: Float64Array = np.array([2.0, -1.0, 0.5])
-    assert segments.is_singleton
-    assert segments.combine(logits, AggregationMethod.MEDIAN).tolist() == [2.0, -1.0, 0.5]
-    assert segments.argmax(logits).tolist() == [0, 1, 2]
-
-
-def test_invalid_segments_raise() -> None:
-    with pytest.raises(ValueError, match="starts must increase"):
-        LogitSegments(starts=np.array([0, 2, 2], dtype=np.int64), size=4)
-    with pytest.raises(ValueError, match="starts must increase"):
-        LogitSegments(starts=np.array([1], dtype=np.int64), size=4)
-    with pytest.raises(ValueError, match=r"shape \(4,\)"):
-        LogitSegments(starts=np.array([0, 2], dtype=np.int64), size=4).combine(np.zeros(3), AggregationMethod.MAX)
+    np.testing.assert_allclose(result.class_scores.scores, [sentence_scores[:4].sum(), sentence_scores[4:].sum()])
 
 
 def test_layouts_compare_and_hash_by_their_fields() -> None:
@@ -402,30 +378,17 @@ def test_layouts_compare_and_hash_by_their_fields() -> None:
 
 
 def test_stored_logits_are_aggregated_again_from_their_labels() -> None:
-    layout: EmbeddingLayout = build_layout(DOG_PROMPT, PHOTO_TEMPLATES, PromptAggregation.of([]))
+    layout: EmbeddingLayout = build_layout(DOG_PROMPT, PHOTO_TEMPLATES, PromptAggregation(()))
     stored_labels: tuple[EntryLabel, ...] = tuple(
-        EntryLabel(label.class_id, label.query_id, label.template) for label in layout.entry_labels
+        EntryLabel(label.class_id, label.query_id, label.template) for label in layout.entries
     )
     median: PromptAggregation = aggregation("template_and_prompt:similarity:median")
-    again: ClassScores = ClassScores.of(
-        LogitAggregation(stored_labels, median), SENTENCE_LOGITS, ScoreActivation.SIGMOID
-    )
+    again: ClassScores = LogitAggregation(stored_labels, median).score(SENTENCE_LOGITS, ScoreActivation.SIGMOID)
     expected: ClassificationResult = build_sentence_result(median)
-    np.testing.assert_allclose(again.scores, expected.scores)
-    assert again.class_logits.tolist() == expected.class_logits.tolist() == [2.25, 2.0]
+    np.testing.assert_allclose(again.scores, expected.class_scores.scores)
+    assert again.class_logits.tolist() == expected.class_scores.class_logits.tolist() == [2.25, 2.0]
     assert again.matched_entry_ids.tolist() == [0, 5]
     assert not again.scores.flags.writeable
-
-
-def test_a_result_needs_the_aggregation_of_its_layout() -> None:
-    layout: EmbeddingLayout = build_layout(DOG_PROMPT, PHOTO_TEMPLATES, SIMILARITY_MAX)
-    with pytest.raises(ValueError, match="entry labels of the layout"):
-        ClassificationResult(
-            layout=layout,
-            aggregation=LogitAggregation.of(build_layout()),
-            embedding_logits=SENTENCE_LOGITS,
-            score_activation=ScoreActivation.SIGMOID,
-        )
 
 
 def test_labels_merge_along_the_axis_of_a_unit() -> None:

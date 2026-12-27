@@ -43,25 +43,13 @@ class Classification:
         ClassificationRecord
             Flat, JSON-serializable copy; reference images are summarized by their count.
         """
-        matched_query_kind: str | None = None
-        matched_query_text: str | None = None
-        matched_query_reference_count: int | None = None
-        match self.matched_query:
-            case TextQuery(text=text):
-                matched_query_kind = self.matched_query.kind.value
-                matched_query_text = text
-            case VisualQuery(references=references):
-                matched_query_kind = self.matched_query.kind.value
-                matched_query_reference_count = len(references)
-            case None:
-                pass
+        query: PromptQuery | None = self.matched_query
         return ClassificationRecord(
             class_id=self.class_id,
             class_name=self.class_name,
             score=self.score,
             logit=self.logit,
-            matched_query_kind=matched_query_kind,
-            matched_query_text=matched_query_text,
-            matched_query_reference_count=matched_query_reference_count,
+            matched_query_text=query.text if isinstance(query, TextQuery) else None,
+            matched_query_reference_count=len(query.references) if isinstance(query, VisualQuery) else None,
             matched_template=self.matched_template,
         )

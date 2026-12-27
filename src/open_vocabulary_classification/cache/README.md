@@ -21,6 +21,6 @@ store = QueryEmbeddingStore(
     sentence_cache_capacity=16384,
 )
 templates = TextTemplates(("a photo of a {}.",))
-prompt_embeddings = store.embed(EmbeddingLayout.of(prompt, templates, PromptAggregation()))
+prompt_embeddings = store.embed(EmbeddingLayout(prompt, templates, PromptAggregation()))
 text_embeddings = store.embed_texts(["dog", "a red car"], templates)
 ```

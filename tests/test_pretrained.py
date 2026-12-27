@@ -5,27 +5,26 @@ import numpy as np
 import pytest
 import torch
 from array_type import Float64Array
+from image_encoding import EncoderBackend
 from PIL import Image
+from settings_builder import classifier_settings
 from transformers import AutoModel, AutoProcessor, BatchEncoding, CLIPModel, ProcessorMixin, Siglip2Model, SiglipModel
 from transformers.modeling_outputs import BaseModelOutputWithPooling
 
 from open_vocabulary_classification import (
     ClassificationResult,
-    ClassifierBackend,
-    ClassifierSettings,
-    Device,
-    ImageFit,
+    ClassifierLoader,
     OpenVocabularyClassifier,
     Prompt,
 )
 
 pytestmark: pytest.MarkDecorator = pytest.mark.pretrained
 
-CHECKPOINTS: dict[str, ClassifierBackend] = {
-    "openai/clip-vit-base-patch32": ClassifierBackend.CLIP,
-    "google/siglip-base-patch16-224": ClassifierBackend.SIGLIP,
-    "google/siglip2-base-patch16-224": ClassifierBackend.SIGLIP,
-    "google/siglip2-base-patch16-naflex": ClassifierBackend.SIGLIP,
+CHECKPOINTS: dict[str, EncoderBackend] = {
+    "openai/clip-vit-base-patch32": EncoderBackend.CLIP,
+    "google/siglip-base-patch16-224": EncoderBackend.SIGLIP,
+    "google/siglip2-base-patch16-224": EncoderBackend.SIGLIP,
+    "google/siglip2-base-patch16-naflex": EncoderBackend.SIGLIP,
 }
 RANDOM: np.random.Generator = np.random.default_rng(0)
 IMAGES: list[Image.Image] = [
@@ -46,14 +45,7 @@ def weights_path(request: pytest.FixtureRequest) -> str:
 
 @pytest.fixture(scope="module")
 def classifier(weights_path: str) -> OpenVocabularyClassifier:
-    backend: ClassifierBackend = CHECKPOINTS[weights_path]
-    return ClassifierSettings(
-        backend=backend,
-        weights_path=weights_path,
-        image_pooling=backend.trained_image_pooling,
-        image_fit=ImageFit.NATIVE,
-        device=Device.CPU,
-    ).build()
+    return ClassifierLoader.load(classifier_settings(CHECKPOINTS[weights_path], weights_path, is_letterboxed=False))
 
 
 type DualEncoderModel = CLIPModel | SiglipModel | Siglip2Model
@@ -69,7 +61,7 @@ def load_reference_model(weights_path: str) -> tuple[DualEncoderModel, Processor
 
 def reference_logits(weights_path: str) -> Float64Array:
     model, processor = load_reference_model(weights_path)
-    padding: str = "max_length" if CHECKPOINTS[weights_path] is ClassifierBackend.SIGLIP else "longest"
+    padding: str = "max_length" if CHECKPOINTS[weights_path] is EncoderBackend.SIGLIP else "longest"
     inputs: BatchEncoding = cast(Callable[..., BatchEncoding], processor)(
         text=list(CLASS_NAMES), images=IMAGES, padding=padding, return_tensors="pt"
     )
