@@ -1,4 +1,7 @@
+import copy
 import shutil
+from collections.abc import Callable, Mapping
+from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
@@ -7,6 +10,7 @@ import pytest
 import torch
 from array_type import Float64Array
 from image_encoding import EncoderLoader, ImageEncoder
+from inference_engine import TorchModelRuntime
 from PIL import Image
 from transformers import (
     AutoModel,
@@ -224,6 +228,29 @@ def test_visual_query_matches_its_own_reference(checkpoint_directory: Path, name
     assert [result.top.class_id for result in results] == [0, 1, 2]
     self_logits: Float64Array = np.diagonal(np.stack([result.embedding_logits for result in results]))
     np.testing.assert_allclose(self_logits, self_logits[0], rtol=1e-5)
+
+
+@pytest.mark.parametrize(("batch_size", "expected_sizes"), [(1, [1, 1, 1]), (3, [3])])
+def test_a_batch_size_set_after_loading_reaches_the_image_model(
+    checkpoint_directory: Path, batch_size: int, expected_sizes: list[int], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    loaded: OpenVocabularyClassifier = build_classifier(checkpoint_directory, "clip", batch_size=2)
+    classifier: OpenVocabularyClassifier = copy.copy(loaded)
+    classifier.settings = replace(loaded.settings, batch_size=batch_size)
+    sizes: list[int] = []
+    run_tensors: Callable[[TorchModelRuntime, Mapping[str, torch.Tensor]], dict[str, torch.Tensor]] = (
+        TorchModelRuntime.run_tensors
+    )
+
+    def record(runtime: TorchModelRuntime, inputs: Mapping[str, torch.Tensor]) -> dict[str, torch.Tensor]:
+        sizes.append(len(inputs["pixel_values"]))
+        return run_tensors(runtime, inputs)
+
+    monkeypatch.setattr(TorchModelRuntime, "run_tensors", record)
+    embeddings: Float64Array = classifier.embed_images(IMAGES)
+    assert sizes == expected_sizes
+    np.testing.assert_allclose(embeddings, loaded.embed_images(IMAGES), atol=1e-5)
+    assert sizes == [*expected_sizes, 2, 1]
 
 
 @pytest.mark.parametrize("name", list(BACKENDS))

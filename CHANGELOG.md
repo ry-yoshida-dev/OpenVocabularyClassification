@@ -18,6 +18,11 @@ All notable changes are recorded here. The format follows
 - Images are resized and normalized on the device of the model instead of the CPU. On a GPU, scores differ slightly from
   those of a CPU, because resized pixels are rounded differently.
 
+### Fixed
+
+- A `batch_size` larger than the one a classifier was loaded with reaches the image model when `settings` is replaced
+  after loading; the encoder split the images by the size it was loaded with.
+
 ## [0.1.0] - 2026-12-27
 
 ### Added

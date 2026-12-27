@@ -4,7 +4,7 @@ from typing import ClassVar, cast
 import numpy as np
 import torch
 from array_type import Float64Array
-from image_encoding import ImageEncoder, TextEncoder
+from image_encoding import ImageEncoder, ImageFeatures, TextEncoder
 from PIL import Image
 
 from ..cache import QueryEmbeddingStore
@@ -93,7 +93,8 @@ class DualEncoderClassifier(OpenVocabularyClassifier):
 
     def _embed_image_tensor(self, images: Sequence[Image.Image]) -> torch.Tensor:
         # The global feature of an encoder with a text encoder lies in the joint image-text space.
-        return torch.nn.functional.normalize(self._image_encoder.encode_tensors(images).global_feature.cpu(), dim=-1)
+        features: ImageFeatures[torch.Tensor] = self._image_encoder.encode_tensors(images, batch_size=self.batch_size)
+        return torch.nn.functional.normalize(features.global_feature.cpu(), dim=-1)
 
     def _embed_sentences(self, sentences: Sequence[str]) -> torch.Tensor:
         # A query cut to the text positions would be scored as another one, so it is refused.
