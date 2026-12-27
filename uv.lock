@@ -958,7 +958,7 @@ wheels = [
 [[package]]
 name = "inference-engine"
 version = "0.2.0"
-source = { git = "https://github.com/ry-yoshida-dev/InferenceEngine.git?branch=auto-refactoring#9e7d04ddb7e42408c3bd895c46aad7b143cc456c" }
+source = { git = "https://github.com/ry-yoshida-dev/InferenceEngine.git?branch=auto-refactoring#d3a32e2bcff7dddc3b81d403d1ed1fc4fd2a9194" }
 dependencies = [
     { name = "array-utility" },
     { name = "dataclass-initializer" },
