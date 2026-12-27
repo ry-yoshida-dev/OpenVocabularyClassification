@@ -2,7 +2,7 @@
 
 ## Overview
 
-Ready-made YAML presets of every supported model, one folder per `ClassifierBackend` value, named by source, model size and input resolution (e.g. `openai_vit_l14_336`, `v2_so400m_patch16_naflex`). Each preset's `classifier` section maps onto the fields of [`ClassifierSettings`](../settings/core.py) and uses the pooling its model was trained with and letterboxed images; copy a preset into an application config to change it.
+Ready-made YAML presets of every supported model, one folder per `ClassifierBackend` value, named by source, model size and input resolution (e.g. `openai_vit_l14_336`, `v2_so400m_patch16_naflex`). Each preset's `classifier` section maps onto the fields of [`ClassifierSettings`](../settings/classifier.py) and uses the pooling its model was trained with and letterboxed images; copy a preset into an application config to change it.
 
 Weights keep the license of their publisher and are downloaded from the Hugging Face Hub on first use. MetaCLIP and MetaCLIP 2 (CC BY-NC 4.0) and Apple DFN (Apple Machine Learning Research Model License) are for non-commercial research only; `dfn2b_vit_l14` was published with its untrained temperature, so its softmax scores are flat while its ranking is unaffected.
 

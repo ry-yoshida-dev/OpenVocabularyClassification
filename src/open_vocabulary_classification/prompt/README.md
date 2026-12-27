@@ -8,7 +8,7 @@ What to classify into. A `Prompt` maps each class name to the queries the model 
 
 | Component | Description |
 | --------- | ----------- |
-| [core.py](./core.py) | `Prompt`, the classes and their queries. |
+| [class_queries.py](./class_queries.py) | `Prompt`, the classes and their queries. |
 | [kind.py](./kind.py) | `PromptKind`: `TEXT` or `VISUAL` query. |
 | [text_templates.py](./text_templates.py) | `TextTemplates`, `{}` templates filled with each text query, and `is_valid_template` to check one without raising. |
 | [embedding_layout.py](./embedding_layout.py) | `EmbeddingLayout`, the embeddings a prompt is scored by. |

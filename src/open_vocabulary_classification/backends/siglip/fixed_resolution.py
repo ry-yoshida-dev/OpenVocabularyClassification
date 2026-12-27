@@ -1,4 +1,4 @@
-from ..core import SiglipFamilyClassifier
+from .family import SiglipFamilyClassifier
 
 
 class SiglipClassifier(SiglipFamilyClassifier):

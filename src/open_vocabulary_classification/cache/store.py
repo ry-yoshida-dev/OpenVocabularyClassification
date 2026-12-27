@@ -5,8 +5,8 @@ from weakref import WeakKeyDictionary
 import torch
 
 from ..prompt import EmbeddingLayout, TextTemplates, VisualQuery, VisualReference
-from .core import EmbeddingCache
 from .least_recently_used import LeastRecentlyUsedMapping
+from .per_key import EmbeddingCache
 
 
 @dataclass

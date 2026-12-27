@@ -8,14 +8,14 @@ Model-independent classification output shared by every classifier: the logits o
 
 | Component | Description |
 | --------- | ----------- |
-| [classification_result.py](./classification_result.py) | `ClassificationResult`, the class scores of one image, with ranking, thresholds and records. |
+| [per_image.py](./per_image.py) | `ClassificationResult`, the class scores of one image, with ranking, thresholds and records. |
 | [logit_aggregation.py](./logit_aggregation.py) | `LogitAggregation`, which reduces the embedding logits of one image to candidate logits. |
 | [class_scores.py](./class_scores.py) | `ClassScores`, the score, logit and matched embedding of every class. |
 | [logit_reduction.py](./logit_reduction.py) | `LogitReduction`, one `similarity` step. |
 | [logit_segments.py](./logit_segments.py) | `LogitSegments`, consecutive runs of a logit vector reduced run by run. |
 | [candidate_logits.py](./candidate_logits.py) | `CandidateLogits`, the logits of the candidates left for one image. |
 | [classification.py](./classification.py) | `Classification`, one class, yielded by iterating a result. |
-| [classification_record.py](./classification_record.py) | `ClassificationRecord`, the JSON-serializable form of a `Classification`. |
+| [record.py](./record.py) | `ClassificationRecord`, the JSON-serializable form of a `Classification`. |
 
 ## Examples
 

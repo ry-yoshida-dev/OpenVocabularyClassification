@@ -2,7 +2,6 @@ import dataclasses
 from pathlib import Path
 
 import numpy as np
-import onnx
 import pytest
 from PIL import Image
 
@@ -25,7 +24,6 @@ from open_vocabulary_classification import (
     VisualQuery,
     VisualReference,
 )
-from open_vocabulary_classification.onnx import OnnxExportManifest
 
 RANDOM: np.random.Generator = np.random.default_rng(1)
 IMAGES: list[Image.Image] = [
@@ -72,7 +70,7 @@ def exports(
     directories: dict[tuple[str, ImagePooling], Path] = {}
     for name, image_pooling in CASES:
         directory: Path = root / f"{name}_{image_pooling}"
-        torch_settings(checkpoint_directory, name, image_pooling).export_onnx(directory)
+        torch_settings(checkpoint_directory, name, image_pooling).export(directory)
         directories[name, image_pooling] = directory
     return directories
 
@@ -106,38 +104,13 @@ def test_onnx_classifier_embeds_visual_queries(
     np.testing.assert_allclose(classifier.embed_prompt(prompt), settings.build().embed_prompt(prompt), atol=1e-5)
 
 
-@pytest.mark.parametrize("name", ["clip", "siglip"])
-def test_each_graph_keeps_only_its_own_tower(exports: dict[tuple[str, ImagePooling], Path], name: str) -> None:
-    directory: Path = exports[name, BACKENDS[name].trained_image_pooling]
-    for file_name, foreign_tower in (
-        (OnnxExportManifest.IMAGE_ENCODER_FILE, "text_model"),
-        (OnnxExportManifest.TEXT_ENCODER_FILE, "vision_model"),
-    ):
-        graph: onnx.ModelProto = onnx.load(str(directory / file_name), load_external_data=False)
-        names: list[str] = [initializer.name for initializer in graph.graph.initializer]
-        assert names
-        assert not [initializer for initializer in names if foreign_tower in initializer]
-
-
-def test_manifest_records_the_export(checkpoint_directory: Path, exports: dict[tuple[str, ImagePooling], Path]) -> None:
-    manifest: OnnxExportManifest = OnnxExportManifest.read(exports["siglip", ImagePooling.PATCH_MEAN])
-    assert manifest.backend is ClassifierBackend.SIGLIP
-    assert manifest.model_type == "siglip"
-    assert manifest.image_pooling is ImagePooling.PATCH_MEAN
-    assert manifest.source_weights_path == str(checkpoint_directory / "siglip")
-    classifier: OpenVocabularyClassifier = torch_settings(
-        checkpoint_directory, "siglip", ImagePooling.ATTENTION
-    ).build()
-    assert manifest.logit_bias == pytest.approx(classifier.logit_bias)
-
-
 def test_naflex_cannot_be_exported(checkpoint_directory: Path, tmp_path: Path) -> None:
     settings: ClassifierSettings = dataclasses.replace(
         torch_settings(checkpoint_directory, "siglip", ImagePooling.ATTENTION),
         weights_path=str(checkpoint_directory / "siglip2"),
     )
     with pytest.raises(ValueError, match="cannot be exported"):
-        settings.export_onnx(tmp_path)
+        settings.export(tmp_path)
 
 
 def test_export_from_onnx_settings_raises(
@@ -145,14 +118,14 @@ def test_export_from_onnx_settings_raises(
 ) -> None:
     settings: ClassifierSettings = torch_settings(checkpoint_directory, "clip", ImagePooling.CLASS_TOKEN)
     with pytest.raises(ValueError, match="export from a checkpoint"):
-        onnx_settings(settings, exports["clip", ImagePooling.CLASS_TOKEN]).export_onnx(tmp_path)
+        onnx_settings(settings, exports["clip", ImagePooling.CLASS_TOKEN]).export(tmp_path)
 
 
 def test_another_pooling_than_the_export_raises(
     checkpoint_directory: Path, exports: dict[tuple[str, ImagePooling], Path]
 ) -> None:
     settings: ClassifierSettings = torch_settings(checkpoint_directory, "clip", ImagePooling.PATCH_MEAN)
-    with pytest.raises(ValueError, match="export the checkpoint again"):
+    with pytest.raises(ValueError, match="export the weights again"):
         onnx_settings(settings, exports["clip", ImagePooling.CLASS_TOKEN]).build()
 
 
@@ -160,7 +133,7 @@ def test_another_backend_than_the_export_raises(
     checkpoint_directory: Path, exports: dict[tuple[str, ImagePooling], Path]
 ) -> None:
     settings: ClassifierSettings = torch_settings(checkpoint_directory, "siglip", ImagePooling.ATTENTION)
-    with pytest.raises(ValueError, match="exported from a clip checkpoint"):
+    with pytest.raises(ValueError, match="exported with backend clip"):
         onnx_settings(settings, exports["clip", ImagePooling.CLASS_TOKEN]).build()
 
 
@@ -172,7 +145,7 @@ def test_onnx_runtime_runs_in_float32_only(checkpoint_directory: Path, tmp_path:
 
 def test_directory_without_export_raises(checkpoint_directory: Path, tmp_path: Path) -> None:
     settings: ClassifierSettings = torch_settings(checkpoint_directory, "clip", ImagePooling.CLASS_TOKEN)
-    with pytest.raises(FileNotFoundError, match="no classifier export"):
+    with pytest.raises(FileNotFoundError, match="no image encoder export"):
         onnx_settings(settings, tmp_path).build()
 
 

@@ -8,8 +8,8 @@ from ..options import ScoreActivation
 from ..prompt import EmbeddingEntry, EmbeddingLayout, Prompt
 from .class_scores import ClassScores
 from .classification import Classification
-from .classification_record import ClassificationRecord
 from .logit_aggregation import LogitAggregation
+from .record import ClassificationRecord
 
 
 @dataclass(frozen=True, eq=False)

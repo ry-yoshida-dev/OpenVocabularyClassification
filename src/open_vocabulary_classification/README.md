@@ -18,8 +18,7 @@ presets of every supported model, and the backends implementing the interface.
 | [prompt/](./prompt/README.md) | `Prompt`, its query types, and text templates. |
 | [result/](./result/README.md) | `ClassificationResult` and the scoring of logits. |
 | [cache/](./cache/README.md) | Prompt embedding caches. |
-| [backends/](./backends/README.md) | Concrete classifiers, one sub-package per backend, and the towers they run. |
-| [onnx/](./onnx/README.md) | Export of the towers to ONNX, for ONNX Runtime or Triton, and classifiers on the exported graphs. |
+| [backends/](./backends/README.md) | Concrete classifiers, one per backend, on the encoders of ImageEncoding. |
 | [config/](./config/README.md) | YAML presets of every backend, loaded by `PresetCatalog`. |
 | [cli/](./cli/README.md) | The `open-vocabulary-classify` command. |
 

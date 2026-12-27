@@ -1,3 +1,4 @@
+import shutil
 from pathlib import Path
 from typing import cast
 
@@ -5,6 +6,7 @@ import numpy as np
 import pytest
 import torch
 from array_type import Float64Array
+from image_encoding import ImageEncoder
 from PIL import Image
 from transformers import (
     AutoModel,
@@ -33,12 +35,7 @@ from open_vocabulary_classification import (
     VisualQuery,
     VisualReference,
 )
-from open_vocabulary_classification.backends.clip import ClipArchitecture, ClipClassifier
-from open_vocabulary_classification.backends.siglip import (
-    Siglip2NaFlexClassifier,
-    SiglipArchitecture,
-    SiglipClassifier,
-)
+from open_vocabulary_classification.backends import ClipClassifier, Siglip2NaFlexClassifier, SiglipClassifier
 
 type DualEncoderModel = CLIPModel | MetaClip2Model | SiglipModel | Siglip2Model
 
@@ -120,10 +117,20 @@ def test_architecture_follows_model_type(
 
 
 def test_checkpoint_of_another_family_is_rejected(checkpoint_directory: Path) -> None:
-    with pytest.raises(ValueError, match="not one of"):
-        ClipArchitecture.of_checkpoint(str(checkpoint_directory / "siglip"))
-    with pytest.raises(ValueError, match="not one of"):
-        SiglipArchitecture.of_checkpoint(str(checkpoint_directory / "metaclip_2"))
+    clip: ClassifierSettings = ClassifierSettings(
+        backend=ClassifierBackend.CLIP,
+        weights_path=str(checkpoint_directory / "siglip"),
+        image_pooling=ImagePooling.CLASS_TOKEN,
+    )
+    with pytest.raises(ValueError, match="siglip"):
+        clip.build()
+    siglip: ClassifierSettings = ClassifierSettings(
+        backend=ClassifierBackend.SIGLIP,
+        weights_path=str(checkpoint_directory / "metaclip_2"),
+        image_pooling=ImagePooling.ATTENTION,
+    )
+    with pytest.raises(ValueError, match="metaclip_2"):
+        siglip.build()
 
 
 @pytest.mark.parametrize("name", list(BACKENDS))
@@ -220,7 +227,7 @@ def test_visual_query_matches_its_own_reference(checkpoint_directory: Path, name
 
 
 @pytest.mark.parametrize("name", list(BACKENDS))
-def test_text_queries_longer_than_the_text_tower_raise(checkpoint_directory: Path, name: str) -> None:
+def test_text_queries_longer_than_the_text_positions_raise(checkpoint_directory: Path, name: str) -> None:
     classifier: OpenVocabularyClassifier = build_classifier(checkpoint_directory, name)
     with pytest.raises(ValueError, match="must fit in 12 tokens"):
         classifier.classify(IMAGES[0], Prompt.from_class_names((" ".join(["cat"] * 20),)))
@@ -313,3 +320,28 @@ def test_letterbox_applies_to_visual_references(checkpoint_directory: Path, name
     classifier: OpenVocabularyClassifier = build_classifier(checkpoint_directory, name, image_fit=ImageFit.LETTERBOX)
     prompt: Prompt = Prompt({"image": (VisualQuery((VisualReference(IMAGES[0]),)),)})
     np.testing.assert_allclose(classifier.embed_prompt(prompt), classifier.embed_images(IMAGES[:1]), atol=1e-6)
+
+
+def test_classifier_needs_a_text_encoder(checkpoint_directory: Path) -> None:
+    settings: ClassifierSettings = ClassifierSettings(
+        backend=ClassifierBackend.CLIP,
+        weights_path=str(checkpoint_directory / "clip"),
+        image_pooling=ImagePooling.CLASS_TOKEN,
+        device=Device.CPU,
+    )
+    encoder: ImageEncoder = settings.encoder_settings().build()
+    assert ClipClassifier(settings, encoder).embed_texts(CLASS_NAMES).shape == (3, 16)
+    encoder.text_encoder = None
+    with pytest.raises(ValueError, match="needs a text encoder"):
+        ClipClassifier(settings, encoder)
+
+
+def test_weights_without_safetensors_are_read(checkpoint_directory: Path, tmp_path: Path) -> None:
+    shutil.copytree(checkpoint_directory / "clip", tmp_path / "clip")
+    (tmp_path / "clip" / "model.safetensors").unlink()
+    model: CLIPModel = CLIPModel.from_pretrained(checkpoint_directory / "clip")
+    torch.save(model.state_dict(), tmp_path / "clip" / "pytorch_model.bin")
+    np.testing.assert_array_equal(
+        build_classifier(tmp_path, "clip").embed_images(IMAGES),
+        build_classifier(checkpoint_directory, "clip").embed_images(IMAGES),
+    )

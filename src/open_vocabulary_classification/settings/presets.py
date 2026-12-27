@@ -7,7 +7,7 @@ from typing import ClassVar, cast
 import yaml
 
 from ..options import ClassifierBackend
-from .core import ClassifierSettings
+from .classifier import ClassifierSettings
 
 
 class PresetCatalog:

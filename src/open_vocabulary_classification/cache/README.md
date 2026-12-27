@@ -8,7 +8,7 @@ Thread-safe prompt embeddings cached per sentence (a text query filled into one 
 
 | Component | Description |
 | --------- | ----------- |
-| [core.py](./core.py) | `EmbeddingCache`, thread-safe embeddings computed per key and kept for later prompts. |
+| [per_key.py](./per_key.py) | `EmbeddingCache`, thread-safe embeddings computed per key and kept for later prompts. |
 | [least_recently_used.py](./least_recently_used.py) | `LeastRecentlyUsedMapping`, a mapping bounded to a capacity. |
 | [store.py](./store.py) | `QueryEmbeddingStore`, which assembles prompt and text embeddings from the caches. |
 

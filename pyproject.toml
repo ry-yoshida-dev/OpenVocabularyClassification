@@ -20,11 +20,10 @@ dependencies = [
     "numpy",
     "pillow>=10.1",
     "torch",
-    "transformers>=5.0,<6",
-    "sentencepiece",
-    "protobuf",
     "pyyaml",
-    "inference-engine>=0.1.0",
+    "image-container>=0.4.0",
+    "image-encoding>=0.1.0",
+    "inference-engine>=0.2.0",
     "dataclass-initializer>=0.2.0",
     "array-type>=0.1.0",
 ]
@@ -37,9 +36,17 @@ Homepage = "https://github.com/ry-yoshida-dev/OpenVocabularyClassification"
 "Bug Tracker" = "https://github.com/ry-yoshida-dev/OpenVocabularyClassification/issues"
 
 [project.optional-dependencies]
-onnx = ["inference-engine[onnx]>=0.1.0"]
-triton = ["inference-engine[triton]>=0.1.0"]
-dev = ["open-vocabulary-classification[onnx,triton]", "pytest>=8.0", "types-PyYAML", "mypy", "basedpyright", "ruff"]
+onnx = ["image-encoding[onnx]>=0.1.0"]
+triton = ["image-encoding[triton]>=0.1.0"]
+dev = [
+    "open-vocabulary-classification[onnx,triton]",
+    "transformers>=5.9,<6",
+    "pytest>=8.0",
+    "types-PyYAML",
+    "mypy",
+    "basedpyright",
+    "ruff",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -88,14 +95,15 @@ convention = "numpy"
 
 [tool.uv]
 exclude-newer = "7 days"
-exclude-newer-package = {array-type = false, dataclass-initializer = false, inference-engine = false}
+exclude-newer-package = {array-type = false, array-utility = false, dataclass-initializer = false, dictconfig-handler = false, file-downloader = false, hugging-face-account = false, image-container = false, image-encoding = false, inference-engine = false, license-kit = false, model-downloader = false}
 
 [[tool.uv.index]]
 name = "ry-yoshida-dev"
 url = "https://ry-yoshida-dev.github.io/python-index/simple/"
-explicit = true
 
 [tool.uv.sources]
 array-type = {index = "ry-yoshida-dev"}
 dataclass-initializer = {index = "ry-yoshida-dev"}
+image-container = {index = "ry-yoshida-dev"}
 inference-engine = {index = "ry-yoshida-dev"}
+image-encoding = {index = "ry-yoshida-dev"}

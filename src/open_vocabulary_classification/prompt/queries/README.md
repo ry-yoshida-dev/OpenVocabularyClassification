@@ -10,7 +10,7 @@ Query types telling the model what a prompt class looks like. A class may hold a
 | --------- | ----------- |
 | [text.py](./text.py) | `TextQuery`, a phrase filled into the text templates. |
 | [visual.py](./visual.py) | `VisualQuery`, reference images averaged into one query. |
-| [core.py](./core.py) | `PromptQuery`: alias for `TextQuery \| VisualQuery`. |
+| [union.py](./union.py) | `PromptQuery`: alias for `TextQuery \| VisualQuery`. |
 
 ## Examples
 
