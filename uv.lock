@@ -226,6 +226,19 @@ wheels = [
 ]
 
 [[package]]
+name = "array-utility"
+version = "0.1.0"
+source = { registry = "https://ry-yoshida-dev.github.io/python-index/simple/" }
+dependencies = [
+    { name = "array-type" },
+    { name = "numpy" },
+]
+sdist = { url = "https://github.com/ry-yoshida-dev/ArrayUtility/releases/download/v0.1.0/array_utility-0.1.0.tar.gz", hash = "sha256:066d709e1837f55e524cfa9e0f4a4c9ece51cdf1964b60a945079e94acc36c40" }
+wheels = [
+    { url = "https://github.com/ry-yoshida-dev/ArrayUtility/releases/download/v0.1.0/array_utility-0.1.0-py3-none-any.whl", hash = "sha256:2f452af0fddda01488d20e9282297c88bcb43ad059919bd121271df77ee8e4b7" },
+]
+
+[[package]]
 name = "ast-serialize"
 version = "0.13.1"
 source = { registry = "https://pypi.org/simple" }
@@ -944,9 +957,11 @@ wheels = [
 
 [[package]]
 name = "inference-engine"
-version = "0.1.0"
-source = { git = "https://github.com/ry-yoshida-dev/InferenceEngine.git?branch=auto-refactoring#0111a5deda775b8ec27548050c451ae496ee4fd9" }
+version = "0.2.0"
+source = { git = "https://github.com/ry-yoshida-dev/InferenceEngine.git?branch=auto-refactoring#9e7d04ddb7e42408c3bd895c46aad7b143cc456c" }
 dependencies = [
+    { name = "array-utility" },
+    { name = "dataclass-initializer" },
     { name = "numpy" },
     { name = "torch" },
 ]
