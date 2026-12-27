@@ -9,7 +9,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-20T07:08:23.176926Z"
+exclude-newer = "2026-12-20T07:08:24.59554Z"
 exclude-newer-span = "P7D"
 
 [options.exclude-newer-package]
@@ -2029,7 +2029,7 @@ wheels = [
 
 [[package]]
 name = "open-vocabulary-classification"
-version = "0.0.1"
+version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "array-type" },
