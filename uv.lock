@@ -1022,7 +1022,7 @@ wheels = [
 [[package]]
 name = "image-encoding"
 version = "0.1.0"
-source = { git = "https://github.com/ry-yoshida-dev/ImageEncoding.git?rev=auto-refactoring#c82dc8578e13242c90ae186ddf449448b8e7b452" }
+source = { git = "https://github.com/ry-yoshida-dev/ImageEncoding.git?rev=auto-refactoring#0ba862029f606db1235de1d8b9d6ebd45d1921d4" }
 dependencies = [
     { name = "array-type" },
     { name = "dataclass-initializer" },
