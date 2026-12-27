@@ -85,11 +85,11 @@ classifier = dataclasses.replace(
 Or export them as a Triton model repository, serve it, and classify through the server; the export directory keeps the processor the client needs:
 
 ```python
-from open_vocabulary_classification import GraphExportSettings, TritonModelConfig, TritonProtocol
+from open_vocabulary_classification import OnnxExportSettings, TritonModelConfig, TritonProtocol
 
 settings.export(
     Path("exports/clip_b16_triton"),
-    GraphExportSettings(
+    OnnxExportSettings(
         runtime=RuntimeKind.TRITON,
         triton_model_name_prefix="clip_b16",
         triton_model=TritonModelConfig(tensorrt_precision=Precision.FLOAT16),

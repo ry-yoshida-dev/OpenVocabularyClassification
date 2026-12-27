@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from inference_engine import ExportManifest, GraphExportSettings
+from inference_engine import ExportManifest, OnnxExportSettings
 from inference_engine.testing import InProcessTritonServer
 from PIL import Image
 
@@ -67,7 +67,7 @@ def triton_settings(
 @pytest.fixture(scope="module")
 def triton_export(checkpoint_directory: Path, tmp_path_factory: pytest.TempPathFactory) -> Path:
     directory: Path = tmp_path_factory.mktemp("triton_export")
-    torch_settings(checkpoint_directory).export(directory, GraphExportSettings(runtime=RuntimeKind.TRITON))
+    torch_settings(checkpoint_directory).export(directory, OnnxExportSettings(runtime=RuntimeKind.TRITON))
     return directory
 
 
@@ -106,7 +106,7 @@ def test_triton_classifier_matches_the_pytorch_classifier(
 def test_export_takes_a_prefix_and_serving_options(checkpoint_directory: Path, tmp_path: Path) -> None:
     torch_settings(checkpoint_directory).export(
         tmp_path,
-        GraphExportSettings(
+        OnnxExportSettings(
             runtime=RuntimeKind.TRITON,
             triton_model_name_prefix="classifier",
             triton_model=TritonModelConfig(max_batch_size=8, tensorrt_precision=Precision.FLOAT16),
@@ -124,7 +124,7 @@ def test_naflex_export_raises_before_writing(checkpoint_directory: Path, tmp_pat
         torch_settings(checkpoint_directory), weights_path=str(checkpoint_directory / "siglip2")
     )
     with pytest.raises(ValueError, match="cannot be exported"):
-        settings.export(tmp_path / "export", GraphExportSettings(runtime=RuntimeKind.TRITON))
+        settings.export(tmp_path / "export", OnnxExportSettings(runtime=RuntimeKind.TRITON))
     assert not (tmp_path / "export").exists()
 
 

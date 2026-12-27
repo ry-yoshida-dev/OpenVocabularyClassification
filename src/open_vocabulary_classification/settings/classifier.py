@@ -12,7 +12,7 @@ from .config_values import ConfigValues
 
 if TYPE_CHECKING:
     from image_encoding import EncoderSettings, ImageEncoder
-    from inference_engine import GraphExportSettings
+    from inference_engine import OnnxExportSettings
 
     from ..classifier import OpenVocabularyClassifier
 
@@ -189,7 +189,7 @@ class ClassifierSettings(RuntimeSettings):
             case ClassifierBackend.SIGLIP:
                 return Siglip2NaFlexClassifier(self, encoder)
 
-    def export(self, directory: Path, export_settings: "GraphExportSettings | None" = None) -> None:
+    def export(self, directory: Path, export_settings: "OnnxExportSettings | None" = None) -> None:
         """
         Export the image and text encoders of the checkpoint for ONNX Runtime or a Triton server.
 
@@ -202,7 +202,7 @@ class ClassifierSettings(RuntimeSettings):
         ----------
         directory : Path
             Directory to write; created when missing, and files of an earlier export are overwritten.
-        export_settings : GraphExportSettings | None
+        export_settings : OnnxExportSettings | None
             Runtime, names and serving options of the Triton models, and operator set; None writes files for ONNX
             Runtime. With ``TRITON``, serve ``directory/model_repository``; a positive ``max_batch_size`` must be at
             least ``batch_size`` and the number of texts embedded at once.

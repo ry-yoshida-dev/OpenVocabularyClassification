@@ -4,6 +4,14 @@ All notable changes are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/); before 1.0.0, a minor version may break the API.
 
+## [Unreleased]
+
+### Changed
+
+- **Breaking:** `ClassifierSettings.export` takes the `OnnxExportSettings` of
+  [InferenceEngine](https://github.com/ry-yoshida-dev/InferenceEngine) 0.3.0, the new name of `GraphExportSettings`,
+  which is also importable from `open_vocabulary_classification` under the new name only. Exports made before still load.
+
 ## [0.1.0] - 2026-12-27
 
 ### Added
