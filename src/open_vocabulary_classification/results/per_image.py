@@ -29,7 +29,7 @@ class ClassificationResult:
         Embeddings of the prompt that were scored.
     embedding_logits : Float64Array
         Logit of every embedding, shape (E,). Stored with ``layout.entries``, they can be scored again with other
-        aggregation steps by ``LogitAggregation``.
+        aggregation steps by ``LogitAggregator``.
     class_scores : ClassScores
         Score, logit and matched embedding of every class.
     """

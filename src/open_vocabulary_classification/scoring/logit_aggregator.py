@@ -11,9 +11,9 @@ from .logit_groups import LogitGroups
 
 
 @dataclass(frozen=True, eq=False)
-class LogitAggregation:
+class LogitAggregator:
     """
-    How the embedding logits of a prompt become class scores, prepared once per prompt.
+    Turns the embedding logits of a prompt into class scores, prepared once per prompt.
 
     The ``SIMILARITY`` steps of the aggregation run in order, each reducing its groups of logits. What remains are
     the candidates of every class, one per class when both axes are merged. Only the labels of the embeddings are read,

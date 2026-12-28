@@ -10,7 +10,7 @@ from .per_key import EmbeddingCache
 
 
 @dataclass
-class QueryEmbeddingStore:
+class QueryEmbedder:
     """
     Builds the embeddings of a prompt from embeddings cached per sentence and per reference.
 

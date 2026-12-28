@@ -4,7 +4,7 @@ from PIL import Image
 
 
 @dataclass(frozen=True)
-class ImageTiling:
+class ImageTiler:
     """
     Splits an image into a grid of overlapping tiles, each embedded at the full input resolution of the model.
 

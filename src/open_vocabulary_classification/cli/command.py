@@ -6,7 +6,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import ClassVar, TextIO
 
-from image_container import Extention, HighBitDepth, ImageFormat, ImageIterator
+from image_container import HighBitDepth, ImageExtension, ImageFormat, ImageIterator
 from image_encoding import EncoderBackend, EncoderSettings, FeatureSettings
 from inference_engine import (
     Device,
@@ -23,7 +23,7 @@ from model_downloader import WeightsSettings
 from ..aggregation import AggregationMethod, AggregationStep, AggregationTiming, AggregationUnit, PromptAggregation
 from ..classifier import OpenVocabularyClassifier
 from ..classifier_loader import ClassifierLoader
-from ..image_tiling import ImageTiling
+from ..image_tiler import ImageTiler
 from ..presets import CLASSIFIER_PRESETS
 from ..prompt import Prompt, PromptQuery, TextQuery, VisualQuery, VisualReference
 from ..results import Classification, ClassificationRecord
@@ -95,15 +95,15 @@ class ClassifyCommand:
         try:
             images: ImageIterator = cls._images(namespace.images, namespace.recursive, warnings)
             prompt: Prompt = cls.parse_prompt(namespace.classes)
-            tiling: ImageTiling | None = None if namespace.tile_grid is None else ImageTiling(namespace.tile_grid)
-            if tiling is not None and namespace.tile_overlap is not None:
-                tiling = replace(tiling, overlap_ratio=namespace.tile_overlap)
+            tiler: ImageTiler | None = None if namespace.tile_grid is None else ImageTiler(namespace.tile_grid)
+            if tiler is not None and namespace.tile_overlap is not None:
+                tiler = replace(tiler, overlap_ratio=namespace.tile_overlap)
             settings: ClassifierSettings = cls._settings(parser, namespace)
         except (OSError, KeyError, TypeError, ValueError) as error:
             parser.error(str(error.args[0]) if error.args else repr(error))
         classifier: OpenVocabularyClassifier = ClassifierLoader.load(settings)
         output_format: OutputFormat = namespace.format
-        for result in classifier.iter_classify_images((image.to_PIL() for image in images), prompt, tiling):
+        for result in classifier.iter_classify_images((image.to_PIL() for image in images), prompt, tiler):
             classifications: tuple[Classification, ...] = (
                 result.top_k(namespace.top_k)
                 if namespace.threshold is None
@@ -173,14 +173,14 @@ class ClassifyCommand:
         ImageIterator
             Images in path order, read while they are consumed.
         """
-        directory_extensions: tuple[Extention, ...] = (
-            Extention.JPG,
-            Extention.JPEG,
-            Extention.PNG,
-            Extention.BMP,
-            Extention.WEBP,
-            Extention.GIF,
-            Extention.TIFF,
+        directory_extensions: tuple[ImageExtension, ...] = (
+            ImageExtension.JPG,
+            ImageExtension.JPEG,
+            ImageExtension.PNG,
+            ImageExtension.BMP,
+            ImageExtension.WEBP,
+            ImageExtension.GIF,
+            ImageExtension.TIFF,
         )
         return ImageIterator(
             image_format=ImageFormat.PIL,

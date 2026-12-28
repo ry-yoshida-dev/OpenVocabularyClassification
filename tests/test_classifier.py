@@ -20,7 +20,7 @@ from open_vocabulary_classification import (
     AggregationUnit,
     ClassificationResult,
     ClassifierSettings,
-    ImageTiling,
+    ImageTiler,
     OpenVocabularyClassifier,
     Prompt,
     PromptAggregation,
@@ -161,8 +161,8 @@ def test_iter_classify_images_reads_one_mini_batch_at_a_time() -> None:
 
 def test_tiling_keeps_the_best_logit_of_every_view() -> None:
     classifier: StubClassifier = StubClassifier(build_settings())
-    tiling: ImageTiling = ImageTiling(grid_size=2, overlap_ratio=0.0)
-    result: ClassificationResult = classifier.classify(Image.new("RGB", (40, 8)), PROMPT, tiling)
+    tiler: ImageTiler = ImageTiler(grid_size=2, overlap_ratio=0.0)
+    result: ClassificationResult = classifier.classify(Image.new("RGB", (40, 8)), PROMPT, tiler)
     assert classifier.encoder.mini_batch_sizes == [2, 2, 1]
     assert sorted(image.width for image in classifier.encoder.images) == [20, 20, 20, 20, 40]
     assert_close(
@@ -173,22 +173,22 @@ def test_tiling_keeps_the_best_logit_of_every_view() -> None:
 
 def test_tiling_fills_mini_batches_with_the_views_of_several_images() -> None:
     classifier: StubClassifier = StubClassifier(build_settings(batch_size=10))
-    tiling: ImageTiling = ImageTiling(grid_size=2)
-    results: list[ClassificationResult] = classifier.classify_images(IMAGES, PROMPT, tiling)
+    tiler: ImageTiler = ImageTiler(grid_size=2)
+    results: list[ClassificationResult] = classifier.classify_images(IMAGES, PROMPT, tiler)
     assert classifier.encoder.mini_batch_sizes == [10, 10, 5]
     for image, result in zip(IMAGES, results, strict=True):
-        assert_close(result.embedding_logits, classifier.classify(image, PROMPT, tiling).embedding_logits)
+        assert_close(result.embedding_logits, classifier.classify(image, PROMPT, tiler).embedding_logits)
 
 
 def test_classify_embeddings_equals_classify_images_with_tiling() -> None:
     classifier: StubClassifier = StubClassifier(build_settings(batch_size=10))
-    tiling: ImageTiling = ImageTiling(grid_size=2)
-    view_embeddings: Float64Array = classifier.embed_images(IMAGES, tiling)
-    assert view_embeddings.shape == (5, tiling.view_count, 2)
-    assert_close(classifier.embed_image(IMAGES[2], tiling), view_embeddings[2])
-    assert_close(np.stack(list(classifier.iter_embed_images(iter(IMAGES), tiling))), view_embeddings)
+    tiler: ImageTiler = ImageTiler(grid_size=2)
+    view_embeddings: Float64Array = classifier.embed_images(IMAGES, tiler)
+    assert view_embeddings.shape == (5, tiler.view_count, 2)
+    assert_close(classifier.embed_image(IMAGES[2], tiler), view_embeddings[2])
+    assert_close(np.stack(list(classifier.iter_embed_images(iter(IMAGES), tiler))), view_embeddings)
     from_embeddings: list[ClassificationResult] = classifier.classify_embeddings(view_embeddings, PROMPT)
-    from_images: list[ClassificationResult] = classifier.classify_images(IMAGES, PROMPT, tiling)
+    from_images: list[ClassificationResult] = classifier.classify_images(IMAGES, PROMPT, tiler)
     for embedded, direct in zip(from_embeddings, from_images, strict=True):
         assert_close(embedded.embedding_logits, direct.embedding_logits)
 
@@ -287,7 +287,7 @@ def test_high_bit_depth_images_are_stretched(image: Image.Image, expected_values
 
 def test_letterbox_pads_images_and_tiles_to_squares() -> None:
     classifier: StubClassifier = StubClassifier(build_settings())
-    classifier.classify(Image.new("RGB", (4, 10), (200, 100, 50)), PROMPT, ImageTiling(grid_size=2, overlap_ratio=0.0))
+    classifier.classify(Image.new("RGB", (4, 10), (200, 100, 50)), PROMPT, ImageTiler(grid_size=2, overlap_ratio=0.0))
     assert [image.size for image in classifier.encoder.images] == [(10, 10), (5, 5), (5, 5), (5, 5), (5, 5)]
     assert classifier.encoder.images[0].getpixel((0, 0)) == (1, 2, 3)
     assert classifier.encoder.images[0].getpixel((5, 5)) == (200, 100, 50)

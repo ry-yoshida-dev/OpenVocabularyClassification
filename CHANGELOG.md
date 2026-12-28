@@ -25,6 +25,17 @@ All notable changes are recorded here. The format follows
 - **Breaking:** exports made with an earlier version no longer load, since ImageEncoding records other settings in them.
   Export every checkpoint again.
 - Images are resized on the device of the model instead of always on the CPU, so scores on a GPU change slightly.
+- **Breaking:** classes are named after what they do; what they compute is unchanged. `is_letterboxed` and the options of
+  `open-vocabulary-classify` keep their names.
+
+  | Before | Now |
+  | ------ | --- |
+  | `ImageTiling`, `image_tiling` | `ImageTiler`, `image_tiler` |
+  | `tiling=` of the methods of `OpenVocabularyClassifier` | `tiler=` |
+  | `Letterbox`, `letterbox` | `SquarePadder`, `square_padder` |
+  | `LogitAggregation` | `LogitAggregator`, in `scoring.logit_aggregator` |
+  | `PreparedPrompt.aggregation` | `PreparedPrompt.aggregator` |
+  | `cache.QueryEmbeddingStore`, `cache.store` | `cache.QueryEmbedder`, `cache.query_embedder` |
 
 ### Fixed
 
@@ -58,8 +69,8 @@ All notable changes are recorded here. The format follows
 | `classifier.batch_size`, `classifier.image_pooling`, `classifier.score_activation` | `classifier.settings.encoder.execution.batch_size`, `classifier.settings.encoder.features.is_patch_mean_embedded`, `ScoreActivation.of(classifier.settings.encoder.backend)` |
 | `result.scores`, `result.class_logits`, `result.matched_entry_ids` | `result.class_scores.scores`, `result.class_scores.class_logits`, `result.class_scores.matched_entry_ids` |
 | `result.aggregation`, `result.score_activation` | `result.layout.aggregation`, `ScoreActivation.of(classifier.settings.encoder.backend)` |
-| `ClassScores.of(aggregation, logits, activation)` | `aggregation.score(logits, activation)` |
-| `LogitAggregation.of(layout)` | `LogitAggregation(layout.entries, layout.aggregation)` |
+| `ClassScores.of(aggregation, logits, activation)` | `aggregator.score(logits, activation)` |
+| `LogitAggregation.of(layout)` | `LogitAggregator(layout.entries, layout.aggregation)` |
 | `EmbeddingLayout.of(prompt, templates, aggregation)`, `layout.entry_labels` | `EmbeddingLayout(prompt, templates, aggregation)`, `layout.entries` |
 | `EmbeddingEntry` | `EntryLabel`; `layout.cells` and `layout.embedding_group_ids` tell its members |
 | `PromptKind`, `query.kind`, `prompt.kinds`, `matched_query_kind` in records | The class of the query, `TextQuery` or `VisualQuery`; in records, `matched_query_text` or `matched_query_reference_count` is given |

@@ -11,8 +11,7 @@ from .aggregation import (
 )
 from .classifier import OpenVocabularyClassifier
 from .classifier_loader import ClassifierLoader
-from .image_tiling import ImageTiling
-from .letterbox import Letterbox
+from .image_tiler import ImageTiler
 from .presets import CLASSIFIER_PRESETS
 from .prompt import (
     EmbeddingLayout,
@@ -25,8 +24,9 @@ from .prompt import (
     VisualReference,
 )
 from .results import Classification, ClassificationRecord, ClassificationResult
-from .scoring import ClassScores, LogitAggregation, ScoreActivation
+from .scoring import ClassScores, LogitAggregator, ScoreActivation
 from .settings import ClassifierSettings
+from .square_padder import SquarePadder
 
 __all__ = [
     "CLASSIFIER_PRESETS",
@@ -42,14 +42,14 @@ __all__ = [
     "ClassifierSettings",
     "EmbeddingLayout",
     "EntryLabel",
-    "ImageTiling",
-    "Letterbox",
-    "LogitAggregation",
+    "ImageTiler",
+    "LogitAggregator",
     "OpenVocabularyClassifier",
     "Prompt",
     "PromptAggregation",
     "PromptQuery",
     "ScoreActivation",
+    "SquarePadder",
     "TextQuery",
     "TextTemplates",
     "VisualQuery",

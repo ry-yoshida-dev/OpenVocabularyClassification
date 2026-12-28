@@ -6,7 +6,7 @@ from array_type import Float64Array, Int64Array
 @dataclass(frozen=True, eq=False)
 class ClassScores:
     """
-    Score, logit and matched embedding of every class of one image, as ``LogitAggregation.score`` computes them.
+    Score, logit and matched embedding of every class of one image, as ``LogitAggregator.score`` computes them.
 
     The arrays are made read-only.
 

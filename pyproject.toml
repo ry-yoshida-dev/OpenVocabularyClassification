@@ -20,11 +20,11 @@ dependencies = [
     "numpy",
     "pillow>=10.1",
     "torch",
-    "image-container>=0.4.0",
-    "image-encoding>=0.1.0",
-    "inference-engine>=0.2.0",
+    "image-container>=0.5.0",
+    "image-encoding>=0.2.0",
+    "inference-engine>=0.5.0",
     "dictconfig-handler>=0.3.0",
-    "model-downloader>=0.4.0",
+    "model-downloader>=0.5.0",
     "array-type>=0.1.0",
 ]
 
@@ -36,8 +36,8 @@ Homepage = "https://github.com/ry-yoshida-dev/OpenVocabularyClassification"
 "Bug Tracker" = "https://github.com/ry-yoshida-dev/OpenVocabularyClassification/issues"
 
 [project.optional-dependencies]
-onnx = ["image-encoding[onnx]>=0.1.0"]
-triton = ["image-encoding[triton]>=0.1.0"]
+onnx = ["image-encoding[onnx]>=0.2.0"]
+triton = ["image-encoding[triton]>=0.2.0"]
 dev = [
     "open-vocabulary-classification[onnx,triton]",
     "transformers>=5.9,<6",
@@ -97,7 +97,7 @@ convention = "numpy"
 
 [tool.uv]
 exclude-newer = "7 days"
-exclude-newer-package = {array-type = false, array-utility = false, dataclass-initializer = false, dictconfig-handler = false, file-downloader = false, hugging-face-account = false, image-container = false, image-encoding = false, inference-engine = false, license-kit = false, model-downloader = false}
+exclude-newer-package = {array-type = false, array-utility = false, dataclass-initializer = false, dictconfig-handler = false, file-downloader = false, hugging-face-account = false, image-container = false, image-encoding = false, inference-engine = false, license-kit = false, model-downloader = false, open-vocabulary-classification = false, model-loader = false}
 
 [[tool.uv.index]]
 name = "ry-yoshida-dev"

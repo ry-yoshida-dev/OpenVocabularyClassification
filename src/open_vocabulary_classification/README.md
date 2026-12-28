@@ -11,8 +11,8 @@ presets of every supported model.
 | --------- | ----------- |
 | [classifier.py](./classifier.py) | `OpenVocabularyClassifier`, which classifies images and embeddings and embeds images, texts and prompts. |
 | [classifier_loader.py](./classifier_loader.py) | `ClassifierLoader`, which loads the classifier of its settings. |
-| [letterbox.py](./letterbox.py) | `Letterbox`, which pads images to a centered square. |
-| [image_tiling.py](./image_tiling.py) | `ImageTiling`, an overlapping tile grid for finding small objects. |
+| [square_padder.py](./square_padder.py) | `SquarePadder`, which pads images to a centered square. |
+| [image_tiler.py](./image_tiler.py) | `ImageTiler`, which cuts images into overlapping tiles for finding small objects. |
 | [settings.py](./settings.py) | `ClassifierSettings`: the encoder, as ImageEncoding describes it, and how classes are scored. |
 | [presets.py](./presets.py) | `CLASSIFIER_PRESETS`, the YAML presets by `<backend>/<name>`. |
 | [aggregation/](./aggregation/README.md) | `PromptAggregation`, the steps merging the embeddings of a class. |
@@ -29,7 +29,7 @@ presets of every supported model.
 classifier = ClassifierLoader.load(CLASSIFIER_PRESETS.load("clip/openai_vit_b16"))
 
 result = classifier.classify(image, Prompt.from_class_names(("cat", "dog")))
-tiled_results = classifier.classify_images(images, prompt, ImageTiling(grid_size=3))
+tiled_results = classifier.classify_images(images, prompt, ImageTiler(grid_size=3))
 for result in classifier.iter_classify_images(lazily_loaded_images, prompt):
     ...
 ```

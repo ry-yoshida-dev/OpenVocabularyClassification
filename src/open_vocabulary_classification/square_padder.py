@@ -4,7 +4,7 @@ from PIL import Image
 
 
 @dataclass(frozen=True)
-class Letterbox:
+class SquarePadder:
     """
     Pads images to a square, centered, so a square model input shows the whole image without distortion.
 

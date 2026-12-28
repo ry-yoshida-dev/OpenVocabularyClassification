@@ -10,13 +10,13 @@ from image_container import HighBitDepth, PILImageContainer
 from image_encoding import ImageEncoder, TextEncoder
 from PIL import Image
 
-from .cache import QueryEmbeddingStore
-from .image_tiling import ImageTiling
-from .letterbox import Letterbox
+from .cache import QueryEmbedder
+from .image_tiler import ImageTiler
 from .prompt import EmbeddingLayout, Prompt, TextQuery, TextTemplates, VisualReference
 from .results import ClassificationResult
-from .scoring import LogitAggregation, PreparedPrompt, ScoreActivation
+from .scoring import LogitAggregator, PreparedPrompt, ScoreActivation
 from .settings import ClassifierSettings
+from .square_padder import SquarePadder
 
 
 class OpenVocabularyClassifier:
@@ -40,8 +40,8 @@ class OpenVocabularyClassifier:
     of the mean color of the model, unless the model keeps the aspect ratio by itself (SigLIP 2 NaFlex).
 
     ``embed_images`` returns exactly the embeddings ``classify_images`` scores:
-    ``classify_embeddings(embed_images(images, tiling), prompt)`` equals ``classify_images(images, prompt, tiling)`` and
-    lets many prompts reuse one pass of the image encoder. With a tiling every image has one embedding per view, shape
+    ``classify_embeddings(embed_images(images, tiler), prompt)`` equals ``classify_images(images, prompt, tiler)`` and
+    lets many prompts reuse one pass of the image encoder. With a tiler every image has one embedding per view, shape
     (V, D), and each query keeps its highest logit over the views.
 
     Attributes
@@ -77,8 +77,8 @@ class OpenVocabularyClassifier:
         self.settings: ClassifierSettings = settings
         self._image_encoder: ImageEncoder = encoder
         self._text_encoder: TextEncoder = encoder.text_encoder
-        self._letterbox: Letterbox = Letterbox(self._mean_color(encoder))
-        self._query_embeddings: QueryEmbeddingStore = QueryEmbeddingStore(
+        self._square_padder: SquarePadder = SquarePadder(self._mean_color(encoder))
+        self._query_embedder: QueryEmbedder = QueryEmbedder(
             embed_sentences=self._embed_sentences,
             embed_references=self._embed_references,
             sentence_cache_capacity=self.SENTENCE_CACHE_CAPACITY,
@@ -111,7 +111,7 @@ class OpenVocabularyClassifier:
         """
         return self._text_encoder.logit_bias
 
-    def classify(self, image: Image.Image, prompt: Prompt, tiling: ImageTiling | None = None) -> ClassificationResult:
+    def classify(self, image: Image.Image, prompt: Prompt, tiler: ImageTiler | None = None) -> ClassificationResult:
         """
         Score the prompt classes for a single image.
 
@@ -121,7 +121,7 @@ class OpenVocabularyClassifier:
             Input image.
         prompt : Prompt
             Classes to choose between.
-        tiling : ImageTiling | None
+        tiler : ImageTiler | None
             Tiles to classify on top of or instead of the whole image; ``None`` classifies the whole image only.
 
         Returns
@@ -129,10 +129,10 @@ class OpenVocabularyClassifier:
         ClassificationResult
             Class scores of the image.
         """
-        return self.classify_images([image], prompt, tiling)[0]
+        return self.classify_images([image], prompt, tiler)[0]
 
     def classify_images(
-        self, images: Sequence[Image.Image], prompt: Prompt, tiling: ImageTiling | None = None
+        self, images: Sequence[Image.Image], prompt: Prompt, tiler: ImageTiler | None = None
     ) -> list[ClassificationResult]:
         """
         Score the prompt classes for many images, processed in mini-batches.
@@ -143,7 +143,7 @@ class OpenVocabularyClassifier:
             Input images of arbitrary size and mode.
         prompt : Prompt
             Classes to choose between.
-        tiling : ImageTiling | None
+        tiler : ImageTiler | None
             Tiles to classify on top of or instead of each whole image; every query keeps its highest logit over the
             views. ``None`` classifies the whole images only.
 
@@ -158,16 +158,16 @@ class OpenVocabularyClassifier:
             If ``images`` is empty.
         """
         self._validate_images(images)
-        return list(self.iter_classify_images(images, prompt, tiling))
+        return list(self.iter_classify_images(images, prompt, tiler))
 
     def iter_classify_images(
-        self, images: Iterable[Image.Image], prompt: Prompt, tiling: ImageTiling | None = None
+        self, images: Iterable[Image.Image], prompt: Prompt, tiler: ImageTiler | None = None
     ) -> Iterator[ClassificationResult]:
         """
         Score the prompt classes for a stream of images, reading one mini-batch at a time.
 
         Only one mini-batch of images is held at once, so a generator loading images lazily classifies datasets of
-        any size in bounded memory. With a tiling, the views of several images fill one mini-batch together. The
+        any size in bounded memory. With a tiler, the views of several images fill one mini-batch together. The
         prompt is embedded when the first result is requested.
 
         Parameters
@@ -176,7 +176,7 @@ class OpenVocabularyClassifier:
             Input images of arbitrary size and mode; may be a generator.
         prompt : Prompt
             Classes to choose between.
-        tiling : ImageTiling | None
+        tiler : ImageTiler | None
             Tiles to classify on top of or instead of each whole image; ``None`` classifies the whole images only.
 
         Yields
@@ -185,7 +185,7 @@ class OpenVocabularyClassifier:
             Result of each image, in input order; nothing for an empty stream.
         """
         prepared_prompt: PreparedPrompt = self._prepared_prompts(prompt, self.settings)
-        for image_embeddings in self._iter_embedding_batches(images, tiling):
+        for image_embeddings in self._iter_embedding_batches(images, tiler):
             for embedding_logits in self._logits(image_embeddings, prepared_prompt.embeddings):
                 yield self._result(embedding_logits, prepared_prompt)
 
@@ -195,7 +195,7 @@ class OpenVocabularyClassifier:
 
         Embedding a dataset once and classifying it with many prompts, thresholds or class sets costs one pass of the
         image encoder in total. The embeddings must come from a classifier with the same weights and pooling. View
-        embeddings of a tiling, shape (N, V, D), keep the highest logit of each prompt embedding over the views of an
+        embeddings of a tiler, shape (N, V, D), keep the highest logit of each prompt embedding over the views of an
         image.
 
         Parameters
@@ -235,7 +235,7 @@ class OpenVocabularyClassifier:
             for embedding_logits in self._logits(image_embeddings, prompt_embeddings)
         ]
 
-    def embed_image(self, image: Image.Image, tiling: ImageTiling | None = None) -> Float64Array:
+    def embed_image(self, image: Image.Image, tiler: ImageTiler | None = None) -> Float64Array:
         """
         Embed a single image into the joint image-text space.
 
@@ -243,18 +243,18 @@ class OpenVocabularyClassifier:
         ----------
         image : Image.Image
             Input image.
-        tiling : ImageTiling | None
+        tiler : ImageTiler | None
             Views to embed; ``None`` embeds the whole image only.
 
         Returns
         -------
         Float64Array
-            L2-normalized embedding, shape (D,), or one per view, shape (V, D), with a tiling.
+            L2-normalized embedding, shape (D,), or one per view, shape (V, D), with a tiler.
         """
-        image_embedding: Float64Array = self.embed_images([image], tiling)[0]
+        image_embedding: Float64Array = self.embed_images([image], tiler)[0]
         return image_embedding
 
-    def embed_images(self, images: Sequence[Image.Image], tiling: ImageTiling | None = None) -> Float64Array:
+    def embed_images(self, images: Sequence[Image.Image], tiler: ImageTiler | None = None) -> Float64Array:
         """
         Embed many images into the joint image-text space, processed in mini-batches.
 
@@ -266,14 +266,14 @@ class OpenVocabularyClassifier:
         ----------
         images : Sequence[Image.Image]
             Input images of arbitrary size and mode.
-        tiling : ImageTiling | None
+        tiler : ImageTiler | None
             Views to embed of every image; ``None`` embeds the whole images only.
 
         Returns
         -------
         Float64Array
-            L2-normalized embeddings in input order, shape (N, D), or (N, V, D) with the views of ``tiling`` in the
-            order of ``ImageTiling.views``.
+            L2-normalized embeddings in input order, shape (N, D), or (N, V, D) with the views of ``tiler`` in the
+            order of ``ImageTiler.views``.
 
         Raises
         ------
@@ -281,11 +281,11 @@ class OpenVocabularyClassifier:
             If ``images`` is empty.
         """
         self._validate_images(images)
-        image_embeddings: Float64Array = np.concatenate(list(self._iter_embedding_batches(images, tiling)))
+        image_embeddings: Float64Array = np.concatenate(list(self._iter_embedding_batches(images, tiler)))
         return image_embeddings
 
     def iter_embed_images(
-        self, images: Iterable[Image.Image], tiling: ImageTiling | None = None
+        self, images: Iterable[Image.Image], tiler: ImageTiler | None = None
     ) -> Iterator[Float64Array]:
         """
         Embed a stream of images, reading one mini-batch at a time.
@@ -294,16 +294,16 @@ class OpenVocabularyClassifier:
         ----------
         images : Iterable[Image.Image]
             Input images of arbitrary size and mode; may be a generator.
-        tiling : ImageTiling | None
+        tiler : ImageTiler | None
             Views to embed of every image; ``None`` embeds the whole images only.
 
         Yields
         ------
         Float64Array
-            L2-normalized embedding of each image, shape (D,), or (V, D) with a tiling, in input order; nothing for
+            L2-normalized embedding of each image, shape (D,), or (V, D) with a tiler, in input order; nothing for
             an empty stream.
         """
-        for image_embeddings in self._iter_embedding_batches(images, tiling):
+        for image_embeddings in self._iter_embedding_batches(images, tiler):
             yield from image_embeddings
 
     def embed_texts(self, texts: Sequence[str]) -> Float64Array:
@@ -333,7 +333,7 @@ class OpenVocabularyClassifier:
             raise ValueError("texts must contain at least one text.")
         stripped_texts: list[str] = [TextQuery(text).text for text in texts]
         return self._to_array(
-            self._query_embeddings.embed_texts(stripped_texts, TextTemplates(self.settings.text_templates))
+            self._query_embedder.embed_texts(stripped_texts, TextTemplates(self.settings.text_templates))
         )
 
     def embedding_layout(self, prompt: Prompt) -> EmbeddingLayout:
@@ -370,27 +370,27 @@ class OpenVocabularyClassifier:
         return self._prepared_prompts(prompt, self.settings).embeddings
 
     def _iter_embedding_batches(
-        self, images: Iterable[Image.Image], tiling: ImageTiling | None
+        self, images: Iterable[Image.Image], tiler: ImageTiler | None
     ) -> Iterator[Float64Array]:
         batch_size: int = self.settings.encoder.execution.batch_size
-        if tiling is None:
+        if tiler is None:
             for mini_batch in batched(images, batch_size):
                 yield self._to_array(self._embed_tensors(mini_batch))
             return
-        for image_batch in batched(images, max(1, batch_size // tiling.view_count)):
-            views: list[Image.Image] = [view for image in image_batch for view in tiling.views(self._to_rgb(image))]
+        for image_batch in batched(images, max(1, batch_size // tiler.view_count)):
+            views: list[Image.Image] = [view for image in image_batch for view in tiler.views(self._to_rgb(image))]
             view_embeddings: torch.Tensor = torch.cat(
                 [self._embed_tensors(mini_batch) for mini_batch in batched(views, batch_size)]
             )
-            yield self._to_array(view_embeddings).reshape(len(image_batch), tiling.view_count, -1)
+            yield self._to_array(view_embeddings).reshape(len(image_batch), tiler.view_count, -1)
 
     def _prepare_prompt(self, prompt: Prompt, settings: ClassifierSettings) -> PreparedPrompt:
         layout: EmbeddingLayout = EmbeddingLayout(prompt, TextTemplates(settings.text_templates), settings.aggregation)
-        embeddings: Float64Array = self._to_array(self._query_embeddings.embed(layout))
+        embeddings: Float64Array = self._to_array(self._query_embedder.embed(layout))
         embeddings.setflags(write=False)
         return PreparedPrompt(
             layout=layout,
-            aggregation=LogitAggregation(layout.entries, layout.aggregation),
+            aggregator=LogitAggregator(layout.entries, layout.aggregation),
             embeddings=embeddings,
         )
 
@@ -410,7 +410,7 @@ class OpenVocabularyClassifier:
     def _prepare_image(self, image: Image.Image) -> Image.Image:
         rgb_image: Image.Image = self._to_rgb(image)
         is_padded: bool = self.settings.is_letterboxed and self._image_encoder.is_grid_shared
-        return self._letterbox.apply(rgb_image) if is_padded else rgb_image
+        return self._square_padder.apply(rgb_image) if is_padded else rgb_image
 
     def _logits(self, image_embeddings: Float64Array, prompt_embeddings: Float64Array) -> Float64Array:
         view_logits: Float64Array = image_embeddings @ prompt_embeddings.T * self.logit_scale + self.logit_bias
@@ -422,7 +422,7 @@ class OpenVocabularyClassifier:
         return ClassificationResult(
             layout=prepared_prompt.layout,
             embedding_logits=embedding_logits,
-            class_scores=prepared_prompt.aggregation.score(
+            class_scores=prepared_prompt.aggregator.score(
                 embedding_logits, ScoreActivation.of(self.settings.encoder.backend)
             ),
         )

@@ -27,10 +27,10 @@ from open_vocabulary_classification import (
     ClassificationResult,
     ClassifierLoader,
     ClassifierSettings,
-    ImageTiling,
-    Letterbox,
+    ImageTiler,
     OpenVocabularyClassifier,
     Prompt,
+    SquarePadder,
     VisualQuery,
     VisualReference,
 )
@@ -238,7 +238,7 @@ def test_tiling_never_lowers_the_whole_image_logits(checkpoint_directory: Path, 
     classifier: OpenVocabularyClassifier = build_classifier(checkpoint_directory, name)
     prompt: Prompt = Prompt.from_class_names(CLASS_NAMES)
     whole: list[ClassificationResult] = classifier.classify_images(IMAGES, prompt)
-    tiled: list[ClassificationResult] = classifier.classify_images(IMAGES, prompt, ImageTiling(grid_size=2))
+    tiled: list[ClassificationResult] = classifier.classify_images(IMAGES, prompt, ImageTiler(grid_size=2))
     for whole_result, tiled_result in zip(whole, tiled, strict=True):
         assert np.all(tiled_result.embedding_logits >= whole_result.embedding_logits - 1e-5)
 
@@ -268,7 +268,7 @@ def test_letterbox_embeds_the_image_padded_with_the_mean_color(checkpoint_direct
     image_mean: object = processor.image_processor.image_mean
     assert isinstance(image_mean, list | tuple)
     red, green, blue = (round(float(mean) * 255.0) for mean in cast(tuple[float, float, float], image_mean))
-    padded: list[Image.Image] = [Letterbox((red, green, blue)).apply(image) for image in IMAGES]
+    padded: list[Image.Image] = [SquarePadder((red, green, blue)).apply(image) for image in IMAGES]
     expected: Float64Array = build_classifier(checkpoint_directory, name).embed_images(padded)
     letterboxed: OpenVocabularyClassifier = build_classifier(checkpoint_directory, name, is_letterboxed=True)
     np.testing.assert_allclose(letterboxed.embed_images(IMAGES), expected, atol=1e-5)

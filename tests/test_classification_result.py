@@ -18,7 +18,7 @@ from open_vocabulary_classification import (
     ClassScores,
     EmbeddingLayout,
     EntryLabel,
-    LogitAggregation,
+    LogitAggregator,
     Prompt,
     PromptAggregation,
     ScoreActivation,
@@ -62,7 +62,7 @@ def scored(
     return ClassificationResult(
         layout=layout,
         embedding_logits=embedding_logits,
-        class_scores=LogitAggregation(layout.entries, layout.aggregation).score(embedding_logits, score_activation),
+        class_scores=LogitAggregator(layout.entries, layout.aggregation).score(embedding_logits, score_activation),
     )
 
 
@@ -383,7 +383,7 @@ def test_stored_logits_are_aggregated_again_from_their_labels() -> None:
         EntryLabel(label.class_id, label.query_id, label.template) for label in layout.entries
     )
     median: PromptAggregation = aggregation("template_and_prompt:similarity:median")
-    again: ClassScores = LogitAggregation(stored_labels, median).score(SENTENCE_LOGITS, ScoreActivation.SIGMOID)
+    again: ClassScores = LogitAggregator(stored_labels, median).score(SENTENCE_LOGITS, ScoreActivation.SIGMOID)
     expected: ClassificationResult = build_sentence_result(median)
     np.testing.assert_allclose(again.scores, expected.class_scores.scores)
     assert again.class_logits.tolist() == expected.class_scores.class_logits.tolist() == [2.25, 2.0]
@@ -397,4 +397,4 @@ def test_labels_merge_along_the_axis_of_a_unit() -> None:
     assert label.merged(AggregationUnit.PROMPT) == EntryLabel(1, None, "a photo of a {}")
     assert label.merged(AggregationUnit.TEMPLATE_AND_PROMPT) == EntryLabel(1, None, None)
     with pytest.raises(ValueError, match="ordered by class"):
-        LogitAggregation((EntryLabel(1, 0, None), EntryLabel(0, 1, None)), SIMILARITY_MAX)
+        LogitAggregator((EntryLabel(1, 0, None), EntryLabel(0, 1, None)), SIMILARITY_MAX)
