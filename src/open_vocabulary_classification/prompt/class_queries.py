@@ -52,7 +52,8 @@ class Prompt:
     def __post_init__(self, class_queries: Mapping[str, Sequence[PromptQuery]]) -> None:
         if not class_queries:
             raise ValueError("a prompt needs at least one class.")
-        class_names: list[str] = []
+        # A dictionary keeps the order and finds a repeated name among thousands of classes at once.
+        class_names: dict[str, None] = {}
         queries: list[PromptQuery] = []
         query_class_ids: list[int] = []
         for class_name, queries_of_class in class_queries.items():
@@ -64,7 +65,7 @@ class Prompt:
             if not queries_of_class:
                 raise ValueError(f"{stripped_name!r} needs at least one query.")
             query_class_ids.extend([len(class_names)] * len(queries_of_class))
-            class_names.append(stripped_name)
+            class_names[stripped_name] = None
             queries.extend(queries_of_class)
         self._validate_query_types(queries)
         self._validate_distinct_queries(queries, query_class_ids)
