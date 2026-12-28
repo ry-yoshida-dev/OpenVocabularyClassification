@@ -70,4 +70,4 @@ class ScoreActivation(StrEnum):
                 shifted: Float64Array = np.exp(logits - logits.max(axis=-1, keepdims=True))
                 return shifted / shifted.sum(axis=-1, keepdims=True)
             case ScoreActivation.SIGMOID:
-                return 0.5 * (1.0 + np.tanh(0.5 * logits))
+                return np.exp(-np.logaddexp(0.0, -logits))
