@@ -37,7 +37,8 @@ class OpenVocabularyClassifier:
     (white) instead of keeping the color hidden under them, and single-channel images of more than 8 bits (16-bit,
     32-bit integer or float) are stretched linearly from their lowest to their highest finite value instead of being
     clipped to 255. With ``settings.is_letterboxed``, every image, tile and visual reference is then padded to a square
-    of the mean color of the model, unless the model keeps the aspect ratio by itself (SigLIP 2 NaFlex).
+    of the mean color of the model, unless the model keeps the aspect ratio by itself (SigLIP 2 NaFlex). Pixels are
+    taken as stored: turn a photo with an Exif orientation upright first, e.g. with ``PIL.ImageOps.exif_transpose``.
 
     ``embed_images`` returns exactly the embeddings ``classify_images`` scores:
     ``classify_embeddings(embed_images(images, tiler), prompt)`` equals ``classify_images(images, prompt, tiler)`` and
@@ -87,9 +88,8 @@ class OpenVocabularyClassifier:
         """
         Settings of the classifier.
 
-        The templates, aggregation, letterboxing and batch size of images may be replaced after loading. Everything else
-        about the encoder is part of the loaded model, so replacing it raises ``ValueError``. Visual references are
-        embedded in mini-batches of the size the encoder was loaded with.
+        The templates, aggregation, letterboxing and batch size may be replaced after loading. Everything else
+        about the encoder is part of the loaded model, so replacing it raises ``ValueError``.
 
         Returns
         -------
@@ -406,11 +406,19 @@ class OpenVocabularyClassifier:
             for mini_batch in batched(images, batch_size):
                 yield self._embed(mini_batch, settings)
             return
-        for image_batch in batched(images, max(1, batch_size // tiler.view_count)):
-            views: list[Image.Image] = [
-                view for image in image_batch for view in tiler.views(self._image_embedder.to_rgb(image))
-            ]
-            yield self._embed(views, settings).reshape(len(image_batch), tiler.view_count, -1)
+        views: Iterator[Image.Image] = (
+            view for image in images for view in tiler.views(self._image_embedder.to_rgb(image))
+        )
+        # Embeddings of the image whose views the last mini-batch cut in two.
+        remainder: Float64Array | None = None
+        for mini_batch in batched(views, batch_size):
+            embeddings: Float64Array = self._embed(mini_batch, settings)
+            if remainder is not None:
+                embeddings = np.concatenate((remainder, embeddings))
+            image_count: int = len(embeddings) // tiler.view_count
+            remainder = embeddings[image_count * tiler.view_count :]
+            if image_count > 0:
+                yield embeddings[: image_count * tiler.view_count].reshape(image_count, tiler.view_count, -1)
 
     def _embed(self, images: Sequence[Image.Image], settings: ClassifierSettings) -> Float64Array:
         return self._to_array(
@@ -424,7 +432,11 @@ class OpenVocabularyClassifier:
         cls, query_embedder: QueryEmbedder, prompt: Prompt, settings: ClassifierSettings
     ) -> PreparedPrompt:
         layout: EmbeddingLayout = EmbeddingLayout(prompt, TextTemplates(settings.text_templates), settings.aggregation)
-        embeddings: Float64Array = cls._to_array(query_embedder.embed(layout, is_letterboxed=settings.is_letterboxed))
+        embeddings: Float64Array = cls._to_array(
+            query_embedder.embed(
+                layout, is_letterboxed=settings.is_letterboxed, batch_size=settings.encoder.execution.batch_size
+            )
+        )
         embeddings.setflags(write=False)
         return PreparedPrompt(
             layout=layout,
@@ -434,9 +446,11 @@ class OpenVocabularyClassifier:
 
     @staticmethod
     def _embed_references(
-        image_embedder: ImageEmbedder, references: Sequence[VisualReference], is_letterboxed: bool
+        image_embedder: ImageEmbedder, references: Sequence[VisualReference], is_letterboxed: bool, batch_size: int
     ) -> torch.Tensor:
-        return image_embedder.embed([reference.image for reference in references], is_letterboxed=is_letterboxed)
+        return image_embedder.embed(
+            [reference.image for reference in references], is_letterboxed=is_letterboxed, batch_size=batch_size
+        )
 
     @staticmethod
     def _embed_sentences(text_encoder: TextEncoder, sentences: Sequence[str]) -> torch.Tensor:
@@ -462,6 +476,7 @@ class OpenVocabularyClassifier:
     def _validate_images(images: Sequence[Image.Image]) -> None:
         if not images:
             raise ValueError("images must contain at least one image.")
+        ImageEmbedder.check_pixels(images)
 
     @staticmethod
     def _to_array(embeddings: torch.Tensor) -> Float64Array:

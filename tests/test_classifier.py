@@ -184,6 +184,18 @@ def test_tiling_fills_mini_batches_with_the_views_of_several_images() -> None:
         assert_close(result.embedding_logits, classifier.classify(image, PROMPT, tiler).embedding_logits)
 
 
+@pytest.mark.parametrize("batch_size", [1, 4, 8, 100])
+def test_tiling_fills_mini_batches_no_whole_number_of_images_fits(batch_size: int) -> None:
+    classifier: StubClassifier = StubClassifier(build_settings(batch_size=batch_size))
+    tiler: ImageTiler = ImageTiler(grid_size=2)
+    embeddings: Float64Array = classifier.embed_images(IMAGES, tiler)
+    full_count, rest = divmod(len(IMAGES) * tiler.view_count, batch_size)
+    assert classifier.encoder.mini_batch_sizes == [batch_size] * full_count + [rest] * (rest > 0)
+    for image, view_embeddings in zip(IMAGES, embeddings, strict=True):
+        expected: list[list[float]] = [unit_vector(max(view.size) / 10) for view in tiler.views(image)]
+        assert_close(view_embeddings, np.array(expected))
+
+
 def test_classify_embeddings_equals_classify_images_with_tiling() -> None:
     classifier: StubClassifier = StubClassifier(build_settings(batch_size=10))
     tiler: ImageTiler = ImageTiler(grid_size=2)
@@ -351,6 +363,15 @@ def test_visual_references_are_embedded_in_mini_batches() -> None:
     assert classifier.encoder.mini_batch_sizes == [2, 2, 1]
 
 
+def test_visual_references_of_several_classes_share_mini_batches() -> None:
+    classifier: StubClassifier = StubClassifier(build_settings(batch_size=2))
+    prompt: Prompt = Prompt(
+        {f"mug {index}": (VisualQuery((VisualReference(image),)),) for index, image in enumerate(IMAGES)}
+    )
+    assert_close(classifier.embed_prompt(prompt), classifier.embed_images(IMAGES))
+    assert classifier.encoder.mini_batch_sizes == [2, 2, 1, 2, 2, 1]
+
+
 def test_only_the_batch_size_of_a_loaded_encoder_is_replaced() -> None:
     settings: ClassifierSettings = build_settings()
     classifier: StubClassifier = StubClassifier(settings)
@@ -372,6 +393,19 @@ def test_only_the_batch_size_of_a_loaded_encoder_is_replaced() -> None:
 def test_images_without_pixels_raise(size: tuple[int, int], tiler: ImageTiler | None) -> None:
     with pytest.raises(ValueError, match="must have pixels"):
         StubClassifier(build_settings()).embed_image(Image.new("RGB", size), tiler)
+
+
+def test_images_without_pixels_are_refused_before_any_image_is_embedded() -> None:
+    classifier: StubClassifier = StubClassifier(build_settings())
+    images: list[Image.Image] = [*IMAGES, Image.new("RGB", (0, 5))]
+    message: str = r"\(0, 5\)"
+    with pytest.raises(ValueError, match=message):
+        classifier.embed_images(images)
+    with pytest.raises(ValueError, match=message):
+        classifier.classify_images(images, PROMPT)
+    with pytest.raises(ValueError, match=message):
+        classifier.embed_prompt(Prompt({"mug": (VisualQuery(tuple(VisualReference(image) for image in images)),)}))
+    assert classifier.encoder.mini_batch_sizes == []
 
 
 def test_one_string_is_not_read_as_several_texts() -> None:

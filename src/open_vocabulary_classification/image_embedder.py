@@ -60,13 +60,29 @@ class ImageEmbedder:
         ValueError
             If the image has no pixels.
         """
-        if 0 in image.size:
-            raise ValueError(f"images must have pixels. got the size {image.size}")
+        self.check_pixels([image])
         return PILImageContainer.from_pil(image, background=self.background, high_bit_depth=HighBitDepth.STRETCH).value
 
-    def embed(
-        self, images: Sequence[Image.Image], *, is_letterboxed: bool, batch_size: int | None = None
-    ) -> torch.Tensor:
+    @staticmethod
+    def check_pixels(images: Sequence[Image.Image]) -> None:
+        """
+        Refuse images without pixels, before any of them is embedded.
+
+        Parameters
+        ----------
+        images : Sequence[Image.Image]
+            Images of any mode and size.
+
+        Raises
+        ------
+        ValueError
+            If an image has no pixels.
+        """
+        for image in images:
+            if 0 in image.size:
+                raise ValueError(f"images must have pixels. got the size {image.size}")
+
+    def embed(self, images: Sequence[Image.Image], *, is_letterboxed: bool, batch_size: int) -> torch.Tensor:
         """
         Embed images in mini-batches, converting and padding only the images of one mini-batch at a time.
 
@@ -76,8 +92,8 @@ class ImageEmbedder:
             Images of any mode and size; at least one.
         is_letterboxed : bool
             Whether images are padded to squares; a model that keeps the aspect ratio by itself never needs it.
-        batch_size : int | None
-            Images per forward pass; ``None`` for the batch size the encoder was loaded with.
+        batch_size : int
+            Images per forward pass, whatever the batch size the encoder was loaded with.
 
         Returns
         -------
@@ -89,10 +105,11 @@ class ImageEmbedder:
         ValueError
             If an image has no pixels.
         """
-        encoder: ImageEncoder = self.encoder if batch_size is None else self._encoder_running(batch_size)
+        self.check_pixels(images)
+        encoder: ImageEncoder = self._encoder_running(batch_size)
         is_padded: bool = is_letterboxed and encoder.is_grid_shared
         embeddings: list[torch.Tensor] = []
-        for mini_batch in batched(images, encoder.settings.execution.batch_size):
+        for mini_batch in batched(images, batch_size):
             prepared: list[Image.Image] = [self.to_rgb(image) for image in mini_batch]
             if is_padded:
                 prepared = [self.padder.apply(image) for image in prepared]

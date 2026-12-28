@@ -15,7 +15,10 @@ All notable changes are recorded here. The format follows
 - **Breaking:** `OpenVocabularyClassifier.settings` raises `ValueError` when anything of the encoder but its batch size is
   replaced. The loaded model kept running, but was scored as the new `backend` says.
 - **Breaking:** images without pixels raise `ValueError`; some were padded and classified as a plain square.
-- **Breaking:** `cache.QueryEmbedder.embed` takes `is_letterboxed`, which it hands to `embed_references` with the references.
+- **Breaking:** `Prompt` raises `TypeError` for a query that is neither a `TextQuery` nor a `VisualQuery`. A plain string was
+  accepted and left out, so that its class got the scores of the class after it.
+- **Breaking:** `cache.QueryEmbedder.embed` takes `is_letterboxed` and `batch_size`, which it hands to `embed_references` with
+  the references; `cache.EmbeddingCache.get` takes `compute`, which was a field.
 - Images longer than 4096 pixels are shrunk by a whole factor before they are padded to a square, so their scores change
   slightly.
 - `ImageEmbedder` converts, pads and embeds images, which `OpenVocabularyClassifier` did itself.
@@ -28,6 +31,11 @@ All notable changes are recorded here. The format follows
 - Visual references are embedded again when `is_letterboxed` is replaced; the earlier embeddings were kept.
 - A batch size raised after loading is used; images still ran in mini-batches of the size the encoder was loaded with.
 - Visual references are converted and padded one mini-batch at a time instead of all at once.
+- Visual references of all queries of a prompt share mini-batches, of the batch size set last. Every query ran its own, so 50
+  classes of one reference each took 50 forward passes.
+- Views of an `ImageTiler` fill every mini-batch; 5 views per image ran as 4 and 1 with a batch size of 4.
+- Images without pixels are refused before any image is embedded, instead of when their mini-batch is reached.
+- `open-vocabulary-classify` reports a reference image that is too large to read instead of showing a traceback.
 - A long, thin image no longer takes the memory of a square of its length: one of 20000 x 100 pixels took 1.2 GB, now 48 MB.
 - `is_letterboxed` shows images whole with checkpoints whose center crop is smaller than what they resize images to, too.
 - The model is freed with its classifier instead of at a later run of the garbage collector.

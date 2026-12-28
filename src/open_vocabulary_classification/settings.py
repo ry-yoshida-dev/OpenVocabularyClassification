@@ -17,6 +17,7 @@ class ClassifierSettings:
     encoder : EncoderSettings
         Model that embeds images and texts, a CLIP or SigLIP backend of ``image_encoding``, and how it runs. Leave
         ``features.is_local_included`` False, since only global features are compared with texts.
+        ``is_box_shown_whole`` has no effect: whole images are classified, which ``is_letterboxed`` is for.
     is_letterboxed : bool
         Whether images are padded to a square with the mean color of the model, so that the whole image is seen without
         distortion; SigLIP 2 NaFlex does so without padding, by keeping the aspect ratio. Otherwise the preprocessing of
