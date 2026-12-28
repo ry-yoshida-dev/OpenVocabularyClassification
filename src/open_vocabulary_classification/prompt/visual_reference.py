@@ -15,7 +15,10 @@ class VisualReference:
     Attributes
     ----------
     image : Image.Image
-        Reference image of any size and mode.
+        Reference image of any size and mode; a copy of the image given, which may be edited or closed afterwards.
     """
 
     image: Image.Image
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "image", self.image.copy())

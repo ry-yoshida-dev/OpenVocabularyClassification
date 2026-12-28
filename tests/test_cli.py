@@ -1,11 +1,14 @@
 import io
 import json
+import sys
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import cast
 
 import numpy as np
 import pytest
 from image_encoding import EncoderBackend, EncoderExporter
+from inference_engine import Device, Precision, RuntimeKind, RuntimeSettings, TritonProtocol
 from PIL import Image
 from settings_builder import classifier_settings
 
@@ -13,6 +16,7 @@ from open_vocabulary_classification import (
     CLASSIFIER_PRESETS,
     ClassificationResult,
     ClassifierSettings,
+    ImageTiler,
     OpenVocabularyClassifier,
     Prompt,
     TextQuery,
@@ -79,6 +83,28 @@ def test_parse_prompt_reads_visual_queries(image_directory: Path) -> None:
     assert [reference.image.size for reference in mixed_query.references] == [(30, 40), (40, 30)]
     with pytest.raises(FileNotFoundError, match="no image file or directory"):
         ClassifyCommand.parse_prompt([f"missing:@{image_directory / 'missing.png'}"])
+
+
+@pytest.mark.parametrize("argument", ["mug:@", "mug:mug,@ "])
+def test_blank_reference_paths_do_not_read_the_working_directory(
+    image_directory: Path, monkeypatch: pytest.MonkeyPatch, argument: str
+) -> None:
+    monkeypatch.chdir(image_directory)
+    with pytest.raises(ValueError, match="path of a reference image"):
+        ClassifyCommand.parse_prompt([argument])
+
+
+def test_file_names_the_output_cannot_encode_are_escaped(
+    checkpoint_directory: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in ("猫.png", "z.png"):
+        Image.new("RGB", (8, 8)).save(tmp_path / name)
+    output: io.BytesIO = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(output, encoding="ascii"))
+    arguments: list[str] = siglip_arguments(checkpoint_directory)
+    ClassifyCommand.main([str(tmp_path), *arguments, "--format", "text", "--classes", "cat"])
+    lines: list[bytes] = output.getvalue().splitlines()
+    assert [line.rsplit(b"/", 1)[1] for line in lines if line.endswith(b":")] == [b"z.png:", b"\\u732b.png:"]
 
 
 def test_directories_are_searched_for_images(checkpoint_directory: Path, image_directory: Path) -> None:
@@ -359,6 +385,46 @@ def test_onnx_runtime_classifies_like_pytorch(
         [[score for _, score in entries] for entries in expected],
         atol=1e-5,
     )
+
+
+def test_threshold_and_top_k_apply_together(checkpoint_directory: Path, image_directory: Path) -> None:
+    arguments: list[str] = [str(image_directory), *siglip_arguments(checkpoint_directory), "--classes", "cat", "dog"]
+    images: list[list[tuple[str, float]]] = classifications_of(run([*arguments, "--threshold", "0", "--top-k", "1"]))
+    assert [len(entries) for entries in images] == [1, 1]
+
+
+def test_options_reach_the_settings_and_the_tiler(image_directory: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    loaded: list[ClassifierSettings] = []
+    tilers: list[ImageTiler | None] = []
+
+    class RecordingClassifier:
+        def iter_classify_images(
+            self, images: Iterable[Image.Image], prompt: Prompt, tiler: ImageTiler | None
+        ) -> Iterator[ClassificationResult]:
+            tilers.append(tiler)
+            return iter(())
+
+    def load(settings: ClassifierSettings) -> RecordingClassifier:
+        loaded.append(settings)
+        return RecordingClassifier()
+
+    monkeypatch.setattr("open_vocabulary_classification.cli.command.load_classifier", load)
+    arguments: list[str] = [str(image_directory), "--classes", "cat", "--preset", "clip/openai_vit_b16"]
+    options: list[str] = [
+        *("--runtime", "triton", "--triton-url", "server:8001", "--triton-protocol", "grpc"),
+        *("--device", "cuda", "--batch-size", "3", "--patch-mean", "--no-letterbox"),
+        *("--tile-grid", "3", "--tile-overlap", "0.5"),
+    ]
+    run([*arguments, *options])
+    execution: RuntimeSettings = loaded[0].encoder.execution
+    assert (execution.runtime, execution.triton_url) == (RuntimeKind.TRITON, "server:8001")
+    assert execution.triton_protocol is TritonProtocol.GRPC
+    assert (execution.device, execution.batch_size) == (Device.CUDA, 3)
+    assert loaded[0].encoder.features.is_patch_mean_embedded
+    assert not loaded[0].is_letterboxed
+    assert tilers == [ImageTiler(grid_size=3, overlap_ratio=0.5)]
+    run([*arguments, "--precision", "bfloat16"])
+    assert loaded[1].encoder.execution.precision is Precision.BFLOAT16
 
 
 def test_reference_images_too_large_to_read_are_reported(

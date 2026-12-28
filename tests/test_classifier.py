@@ -1,6 +1,8 @@
 import math
-from collections.abc import Iterator, Sequence
+import weakref
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
 
@@ -29,6 +31,7 @@ from open_vocabulary_classification import (
     VisualQuery,
     VisualReference,
 )
+from open_vocabulary_classification.image_embedder import ImageEmbedder
 
 
 def assert_close(actual: Float64Array, expected: Float64Array | list[float]) -> None:
@@ -163,6 +166,47 @@ def test_iter_classify_images_reads_one_mini_batch_at_a_time() -> None:
     assert list(classifier.iter_classify_images(iter([]), PROMPT)) == []
 
 
+@pytest.mark.parametrize(("tiler", "images_per_batch"), [(None, 10), (ImageTiler(), 2)])
+def test_streams_hold_one_mini_batch_of_images(tiler: ImageTiler | None, images_per_batch: int) -> None:
+    classifier: StubClassifier = StubClassifier(build_settings(batch_size=10))
+    references: list[weakref.ref[Image.Image]] = []
+    alive_counts: list[int] = []
+
+    def load_images() -> Iterator[Image.Image]:
+        for _ in range(12):
+            image: Image.Image = Image.new("RGB", (10, 10))
+            references.append(weakref.ref(image))
+            alive_counts.append(sum(reference() is not None for reference in references))
+            yield image
+            del image
+
+    for _ in classifier.iter_embed_images(load_images(), tiler):
+        classifier.encoder.images.clear()
+    assert len(alive_counts) == 12
+    assert max(alive_counts) == images_per_batch
+
+
+def test_converted_references_are_freed_before_the_next_mini_batch(monkeypatch: pytest.MonkeyPatch) -> None:
+    classifier: StubClassifier = StubClassifier(build_settings(batch_size=2))
+    converted: list[weakref.ref[Image.Image]] = []
+    alive_counts: list[int] = []
+
+    to_rgb: Callable[[ImageEmbedder, Image.Image], Image.Image] = ImageEmbedder.to_rgb
+
+    def counting_to_rgb(embedder: ImageEmbedder, image: Image.Image) -> Image.Image:
+        alive_counts.append(sum(reference() is not None for reference in converted))
+        return to_rgb(embedder, image)
+
+    def encode_tensors(images: Sequence[Image.Image]) -> SimpleNamespace:
+        converted.extend(weakref.ref(image) for image in images)
+        return SimpleNamespace(global_feature=torch.ones((len(images), 2)))
+
+    monkeypatch.setattr(ImageEmbedder, "to_rgb", counting_to_rgb)
+    monkeypatch.setattr(classifier.encoder, "encode_tensors", encode_tensors)
+    classifier.embed_prompt(Prompt({"mug": (VisualQuery(tuple(VisualReference(image) for image in IMAGES)),)}))
+    assert alive_counts == [0] * len(IMAGES)
+
+
 def test_tiling_keeps_the_best_logit_of_every_view() -> None:
     classifier: StubClassifier = StubClassifier(build_settings())
     tiler: ImageTiler = ImageTiler(grid_size=2, overlap_ratio=0.0)
@@ -241,6 +285,14 @@ def test_empty_inputs_raise() -> None:
         classifier.embed_texts([" "])
 
 
+def test_iterators_are_refused_where_they_would_be_used_up() -> None:
+    classifier: StubClassifier = StubClassifier(build_settings())
+    with pytest.raises(TypeError, match="iter_"):
+        classifier.classify_images(cast(Sequence[Image.Image], iter(IMAGES)), PROMPT)
+    with pytest.raises(TypeError, match="iter_"):
+        classifier.embed_images(cast(Sequence[Image.Image], iter(IMAGES)))
+
+
 def test_prompt_is_embedded_once_per_prompt_and_settings() -> None:
     classifier: StubClassifier = StubClassifier(build_settings())
     for image in IMAGES:
@@ -301,6 +353,14 @@ def test_high_bit_depth_images_are_stretched(image: Image.Image, expected_values
     ]
 
 
+def test_tiles_of_high_bit_depth_images_share_the_range_of_the_image() -> None:
+    classifier: StubClassifier = StubClassifier(build_settings())
+    depth: Image.Image = Image.fromarray(np.repeat([[0, 1000, 4000, 5000]], 4, axis=0).astype(np.uint16))
+    classifier.embed_image(depth, ImageTiler(overlap_ratio=0.0, is_full_image_included=False))
+    left, right = classifier.encoder.images[:2]
+    assert [left.getpixel((1, 0)), right.getpixel((0, 0))] == [(51, 51, 51), (204, 204, 204)]
+
+
 def test_letterbox_pads_images_and_tiles_to_squares() -> None:
     classifier: StubClassifier = StubClassifier(build_settings())
     classifier.classify(Image.new("RGB", (4, 10), (200, 100, 50)), PROMPT, ImageTiler(grid_size=2, overlap_ratio=0.0))
@@ -357,6 +417,24 @@ def test_visual_references_follow_the_letterboxing_of_the_settings() -> None:
     assert_close(classifier.embed_prompt(prompt)[0], classifier.embed_image(image))
 
 
+def test_visual_references_keep_the_picture_they_were_given() -> None:
+    image: Image.Image = Image.new("RGB", (4, 4), (10, 20, 30))
+    prompt: Prompt = Prompt({"mug": (VisualQuery((VisualReference(image),)),)})
+    image.paste((255, 0, 0), (0, 0, 4, 4))
+    classifier: StubClassifier = StubClassifier(build_settings())
+    classifier.embed_prompt(prompt)
+    assert classifier.encoder.images[0].getpixel((0, 0)) == (10, 20, 30)
+
+
+def test_visual_references_outlive_the_file_they_were_opened_from(tmp_path: Path) -> None:
+    Image.new("RGB", (4, 4), (10, 20, 30)).save(tmp_path / "mug.png")
+    with Image.open(tmp_path / "mug.png") as image:
+        prompt: Prompt = Prompt({"mug": (VisualQuery((VisualReference(image),)),)})
+    classifier: StubClassifier = StubClassifier(build_settings())
+    classifier.embed_prompt(prompt)
+    assert classifier.encoder.images[0].getpixel((0, 0)) == (10, 20, 30)
+
+
 def test_visual_references_are_embedded_in_mini_batches() -> None:
     classifier: StubClassifier = StubClassifier(build_settings(batch_size=2))
     classifier.embed_prompt(Prompt({"mug": (VisualQuery(tuple(VisualReference(image) for image in IMAGES)),)}))
@@ -370,6 +448,13 @@ def test_visual_references_of_several_classes_share_mini_batches() -> None:
     )
     assert_close(classifier.embed_prompt(prompt), classifier.embed_images(IMAGES))
     assert classifier.encoder.mini_batch_sizes == [2, 2, 1, 2, 2, 1]
+
+
+def test_a_classifier_takes_the_settings_its_encoder_was_loaded_with() -> None:
+    encoder: ImageEncoder = cast(ImageEncoder, StubEncoder(build_settings().encoder, is_grid_shared=True))
+    assert OpenVocabularyClassifier(build_settings(batch_size=7), encoder).settings == build_settings(batch_size=7)
+    with pytest.raises(ValueError, match="load another classifier"):
+        OpenVocabularyClassifier(build_settings(EncoderBackend.SIGLIP), encoder)
 
 
 def test_only_the_batch_size_of_a_loaded_encoder_is_replaced() -> None:

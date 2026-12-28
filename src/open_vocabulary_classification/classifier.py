@@ -63,12 +63,14 @@ class OpenVocabularyClassifier:
         Raises
         ------
         ValueError
-            If ``encoder`` embeds no texts.
+            If ``encoder`` embeds no texts, or was loaded from other settings than ``settings.encoder``; only the batch
+            size may differ.
         TypeError
             If the image processor of ``encoder`` has no RGB mean color.
         """
         if encoder.text_encoder is None:
             raise ValueError(f"{encoder.settings.weights} embeds images only; classifying needs a text encoder too.")
+        self._check_encoder(settings.encoder, encoder.settings)
         self._settings: ClassifierSettings = settings
         self._text_encoder: TextEncoder = encoder.text_encoder
         self._image_embedder: ImageEmbedder = ImageEmbedder(encoder, self.TRANSPARENCY_BACKGROUND)
@@ -100,13 +102,7 @@ class OpenVocabularyClassifier:
 
     @settings.setter
     def settings(self, settings: ClassifierSettings) -> None:
-        loaded: EncoderSettings = self._settings.encoder
-        batch_size: int = settings.encoder.execution.batch_size
-        if settings.encoder != replace(loaded, execution=replace(loaded.execution, batch_size=batch_size)):
-            raise ValueError(
-                f"only the batch size of a loaded encoder can be replaced. got {settings.encoder} for {loaded}; "
-                + "load another classifier instead."
-            )
+        self._check_encoder(settings.encoder, self._settings.encoder)
         self._settings = settings
 
     @property
@@ -176,6 +172,8 @@ class OpenVocabularyClassifier:
 
         Raises
         ------
+        TypeError
+            If ``images`` is an iterator.
         ValueError
             If ``images`` is empty or an image has no pixels.
         """
@@ -300,6 +298,8 @@ class OpenVocabularyClassifier:
 
         Raises
         ------
+        TypeError
+            If ``images`` is an iterator.
         ValueError
             If ``images`` is empty or an image has no pixels.
         """
@@ -358,9 +358,9 @@ class OpenVocabularyClassifier:
         """
         if isinstance(texts, str):
             raise TypeError(f"texts must be a sequence of strings. got the string {texts!r}")
-        if not texts:
-            raise ValueError("texts must contain at least one text.")
         stripped_texts: list[str] = [TextQuery(text).text for text in texts]
+        if not stripped_texts:
+            raise ValueError("texts must contain at least one text.")
         return self._to_array(
             self._query_embedder.embed_texts(stripped_texts, TextTemplates(self.settings.text_templates))
         )
@@ -404,7 +404,10 @@ class OpenVocabularyClassifier:
         batch_size: int = settings.encoder.execution.batch_size
         if tiler is None:
             for mini_batch in batched(images, batch_size):
-                yield self._embed(mini_batch, settings)
+                embeddings: Float64Array = self._embed(mini_batch, settings)
+                # Released before the next mini-batch is read, or two of them would be held.
+                del mini_batch
+                yield embeddings
             return
         views: Iterator[Image.Image] = (
             view for image in images for view in tiler.views(self._image_embedder.to_rgb(image))
@@ -412,7 +415,8 @@ class OpenVocabularyClassifier:
         # Embeddings of the image whose views the last mini-batch cut in two.
         remainder: Float64Array | None = None
         for mini_batch in batched(views, batch_size):
-            embeddings: Float64Array = self._embed(mini_batch, settings)
+            embeddings = self._embed(mini_batch, settings)
+            del mini_batch
             if remainder is not None:
                 embeddings = np.concatenate((remainder, embeddings))
             image_count: int = len(embeddings) // tiler.view_count
@@ -473,7 +477,19 @@ class OpenVocabularyClassifier:
         )
 
     @staticmethod
+    def _check_encoder(requested: EncoderSettings, loaded: EncoderSettings) -> None:
+        batch_size: int = requested.execution.batch_size
+        if requested != replace(loaded, execution=replace(loaded.execution, batch_size=batch_size)):
+            raise ValueError(
+                "the encoder settings must be those the encoder was loaded with, the batch size aside; "
+                + f"load another classifier instead. got {requested} for {loaded}"
+            )
+
+    @staticmethod
     def _validate_images(images: Sequence[Image.Image]) -> None:
+        # Checking the pixels would use up an iterator, and nothing would be left to embed.
+        if isinstance(images, Iterator):
+            raise TypeError("images must be a sequence; the iter_ methods take iterators.")
         if not images:
             raise ValueError("images must contain at least one image.")
         ImageEmbedder.check_pixels(images)

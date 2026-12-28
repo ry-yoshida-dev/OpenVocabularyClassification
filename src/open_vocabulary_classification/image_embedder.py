@@ -110,10 +110,12 @@ class ImageEmbedder:
         is_padded: bool = is_letterboxed and encoder.is_grid_shared
         embeddings: list[torch.Tensor] = []
         for mini_batch in batched(images, batch_size):
-            prepared: list[Image.Image] = [self.to_rgb(image) for image in mini_batch]
-            if is_padded:
-                prepared = [self.padder.apply(image) for image in prepared]
-            embeddings.append(encoder.encode_tensors(prepared).global_feature.cpu())
+            # No name holds the converted images, so they are freed before those of the next mini-batch are made.
+            embeddings.append(
+                encoder.encode_tensors(
+                    [self.padder.apply(self.to_rgb(image)) if is_padded else self.to_rgb(image) for image in mini_batch]
+                ).global_feature.cpu()
+            )
         return torch.nn.functional.normalize(torch.cat(embeddings), dim=-1)
 
     def _encoder_running(self, batch_size: int) -> ImageEncoder:

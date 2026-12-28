@@ -106,6 +106,7 @@ def test_ranking_and_lookup() -> None:
     assert len(result.top_k(10)) == 3
     assert [classification.class_name for classification in result.filter_by_score(0.5)] == ["dog", "cat"]
     assert result.filter_by_score(1.0) == ()
+    assert result.filter_by_score(result.top.score) == (result.top,)
     assert result.score_of(" cat ") == pytest.approx(1.0 / (1.0 + np.exp(-2.0)))
     assert result.classification(2).matched_query == TextQuery("bird")
 

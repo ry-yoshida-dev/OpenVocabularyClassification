@@ -21,6 +21,11 @@ Needs InferenceEngine 0.7.0.
   accepted and left out, so that its class got the scores of the class after it.
 - **Breaking:** `cache.QueryEmbedder.embed` takes `is_letterboxed` and `batch_size`, which it hands to `embed_references` with
   the references; `cache.EmbeddingCache.get` takes `compute`, which was a field.
+- **Breaking:** `OpenVocabularyClassifier` raises `ValueError` for an encoder loaded from other settings than
+  `settings.encoder`, the batch size aside. A CLIP encoder given with SigLIP settings was scored with a sigmoid.
+- **Breaking:** `classify_images` and `embed_images` raise `TypeError` for a generator or other iterator, which
+  `classify_images` used up and returned no results for; `iter_classify_images` and `iter_embed_images` take those.
+- `VisualReference` holds a copy of its image, so a picture edited or closed afterwards no longer changes or breaks the query.
 - Images longer than 4096 pixels are shrunk by a whole factor before they are padded to a square, so their scores change
   slightly.
 - `ImageEmbedder` converts, pads and embeds images, which `OpenVocabularyClassifier` did itself.
@@ -41,6 +46,9 @@ Needs InferenceEngine 0.7.0.
 - `open-vocabulary-classify` reports a reference image that is too large to read instead of showing a traceback.
 - A long, thin image no longer takes the memory of a square of its length: one of 20000 x 100 pixels took 1.2 GB, now 48 MB.
 - `is_letterboxed` shows images whole with checkpoints whose center crop is smaller than what they resize images to, too.
+- Streams hold one mini-batch of images at once, as documented, instead of two; so do visual references being converted.
+- `open-vocabulary-classify` refuses the query `@` without a path, which took the images of the working directory.
+- `open-vocabulary-classify` escapes file and class names the output cannot encode instead of ending the run at the first.
 - The model is freed with its classifier instead of at a later run of the garbage collector.
 - `open-vocabulary-classify` names the file it cannot read; it printed the number of the error, such as `2`.
 
