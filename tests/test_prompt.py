@@ -84,3 +84,15 @@ def test_query_validation() -> None:
         VisualQuery(())
     with pytest.raises(ValueError, match="must not repeat"):
         VisualQuery((REFERENCE, REFERENCE))
+
+
+def test_repeated_class_names_raise() -> None:
+    with pytest.raises(ValueError, match="must be unique"):
+        Prompt.from_class_names(("dog", "cat", "dog"))
+
+
+def test_one_string_is_not_read_as_several_names_or_phrases() -> None:
+    with pytest.raises(TypeError, match="'cat'"):
+        Prompt.from_class_names("cat")
+    with pytest.raises(TypeError, match="phrases of 'dog'"):
+        Prompt.from_texts({"dog": "cat"})
