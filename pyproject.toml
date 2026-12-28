@@ -22,7 +22,7 @@ dependencies = [
     "torch",
     "image-container>=0.5.0",
     "image-encoding>=0.3.0",
-    "inference-engine>=0.6.0",
+    "inference-engine>=0.7.0",
     "dictconfig-handler>=0.3.0",
     "model-downloader>=0.5.0",
     "array-type>=0.1.0",
