@@ -3,6 +3,7 @@ import json
 import sys
 from collections.abc import Sequence
 from dataclasses import replace
+from io import TextIOWrapper
 from pathlib import Path
 from typing import ClassVar, TextIO
 
@@ -66,7 +67,11 @@ class ClassifyCommand:
         arguments : Sequence[str] | None
             Command-line arguments without the program name; ``None`` reads ``sys.argv``.
         """
-        cls.run(sys.argv[1:] if arguments is None else arguments, sys.stdout, sys.stderr)
+        output: TextIO = sys.stdout
+        if isinstance(sys.stdout, TextIOWrapper):
+            # A file name the terminal cannot show must not end the run.
+            sys.stdout.reconfigure(errors="backslashreplace")
+        cls.run(sys.argv[1:] if arguments is None else arguments, output, sys.stderr)
 
     @classmethod
     def run(cls, arguments: Sequence[str], output: TextIO, warnings: TextIO) -> None:
@@ -138,7 +143,7 @@ class ClassifyCommand:
         OSError
             If a reference image cannot be read.
         ValueError
-            If a class name or query is blank or repeated.
+            If a class name, query or reference path is blank, or a name or query is repeated.
         """
         class_queries: dict[str, list[PromptQuery]] = {}
         for argument in class_arguments:
@@ -153,7 +158,10 @@ class ClassifyCommand:
         stripped_query: str = query_argument.strip()
         if not stripped_query.startswith(cls.VISUAL_QUERY_PREFIX):
             return TextQuery(stripped_query)
-        references: ImageIterator = cls._images([stripped_query.removeprefix(cls.VISUAL_QUERY_PREFIX)], False)
+        path: str = stripped_query.removeprefix(cls.VISUAL_QUERY_PREFIX).strip()
+        if not path:
+            raise ValueError(f"{cls.VISUAL_QUERY_PREFIX} needs the path of a reference image or directory after it.")
+        references: ImageIterator = cls._images([path], False)
         return VisualQuery(tuple(VisualReference(image.to_PIL()) for image in references))
 
     @classmethod
