@@ -18,9 +18,9 @@ With `encoder.features.is_patch_mean_embedded`, every model embeds the mean of i
 ## Installation
 
 ```bash
-pip install open-vocabulary-classification --extra-index-url https://ry-yoshida-dev.github.io/python-index/simple/
-pip install "open-vocabulary-classification[onnx]" --extra-index-url https://ry-yoshida-dev.github.io/python-index/simple/  # ONNX export and ONNX Runtime; use onnxruntime-gpu instead of onnxruntime for CUDA and TensorRT
-pip install "open-vocabulary-classification[onnx,triton]" --extra-index-url https://ry-yoshida-dev.github.io/python-index/simple/  # also the Triton Inference Server client
+uv pip install open-vocabulary-classification --extra-index-url https://ry-yoshida-dev.github.io/python-index/simple/
+uv pip install "open-vocabulary-classification[onnx]" --extra-index-url https://ry-yoshida-dev.github.io/python-index/simple/  # ONNX export and ONNX Runtime; use onnxruntime-gpu instead of onnxruntime for CUDA and TensorRT
+uv pip install "open-vocabulary-classification[onnx,triton]" --extra-index-url https://ry-yoshida-dev.github.io/python-index/simple/  # also the Triton Inference Server client
 ```
 
 ## Usage
