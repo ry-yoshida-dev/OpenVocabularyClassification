@@ -19,6 +19,7 @@ from inference_engine import (
     TritonProtocol,
 )
 from model_downloader import WeightsSettings
+from PIL import Image
 
 from ..aggregation import AggregationMethod, AggregationStep, AggregationTiming, AggregationUnit, PromptAggregation
 from ..classifier import OpenVocabularyClassifier
@@ -99,7 +100,7 @@ class ClassifyCommand:
             if tiler is not None and namespace.tile_overlap is not None:
                 tiler = replace(tiler, overlap_ratio=namespace.tile_overlap)
             settings: ClassifierSettings = cls._settings(parser, namespace)
-        except (OSError, KeyError, TypeError, ValueError) as error:
+        except (OSError, KeyError, TypeError, ValueError, Image.DecompressionBombError) as error:
             # A KeyError quotes its message; the first argument of an OSError is its number.
             parser.error(str(error.args[0]) if isinstance(error, KeyError) and error.args else str(error))
         classifier: OpenVocabularyClassifier = load_classifier(settings)

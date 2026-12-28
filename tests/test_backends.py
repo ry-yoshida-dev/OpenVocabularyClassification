@@ -312,8 +312,15 @@ def test_weights_without_safetensors_are_read(checkpoint_directory: Path, tmp_pa
     )
 
 
-def test_a_raised_batch_size_reaches_the_model(checkpoint_directory: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    classifier: OpenVocabularyClassifier = build_classifier(checkpoint_directory, "clip", batch_size=1)
+@pytest.mark.parametrize(("loaded", "replaced", "expected_batch_sizes"), [(1, 3, [3]), (3, 1, [1, 1, 1])])
+def test_a_replaced_batch_size_reaches_the_model(
+    checkpoint_directory: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    loaded: int,
+    replaced: int,
+    expected_batch_sizes: list[int],
+) -> None:
+    classifier: OpenVocabularyClassifier = build_classifier(checkpoint_directory, "clip", batch_size=loaded)
     expected: Float64Array = classifier.embed_images(IMAGES)
     batch_sizes: list[int] = []
     run_tensors: Callable[[TorchModelRuntime, Mapping[str, torch.Tensor]], dict[str, torch.Tensor]] = (
@@ -327,10 +334,16 @@ def test_a_raised_batch_size_reaches_the_model(checkpoint_directory: Path, monke
     monkeypatch.setattr(TorchModelRuntime, "run_tensors", recorded)
     encoder: EncoderSettings = classifier.settings.encoder
     classifier.settings = replace(
-        classifier.settings, encoder=replace(encoder, execution=replace(encoder.execution, batch_size=3))
+        classifier.settings, encoder=replace(encoder, execution=replace(encoder.execution, batch_size=replaced))
     )
     np.testing.assert_allclose(classifier.embed_images(IMAGES), expected, atol=1e-5)
-    assert batch_sizes == [3]
+    assert batch_sizes == expected_batch_sizes
+    batch_sizes.clear()
+    references: Prompt = Prompt(
+        {f"image {index}": (VisualQuery((VisualReference(image),)),) for index, image in enumerate(IMAGES)}
+    )
+    np.testing.assert_allclose(classifier.embed_prompt(references), expected, atol=1e-5)
+    assert batch_sizes == expected_batch_sizes
 
 
 def test_the_model_is_freed_with_its_classifier(checkpoint_directory: Path) -> None:

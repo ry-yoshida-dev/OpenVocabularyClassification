@@ -6,7 +6,7 @@ from threading import Lock
 @dataclass
 class EmbeddingCache[KeyT: Hashable, ValueT]:
     """
-    Cache that computes embeddings per key and keeps them for later prompts.
+    Cache that keeps one embedding per key for later prompts, and has the missing ones computed.
 
     Missing keys are computed together in one call. The storage decides how long entries live, e.g. a ``dict`` keeps
     them for the lifetime of the cache, a ``LeastRecentlyUsedMapping`` keeps a bounded number of them and a
@@ -18,17 +18,14 @@ class EmbeddingCache[KeyT: Hashable, ValueT]:
 
     Attributes
     ----------
-    compute : Callable[[Sequence[KeyT]], Sequence[ValueT]]
-        Computes the values of keys, one per key in order.
     entries : MutableMapping[KeyT, ValueT]
         Storage of the cached value per key.
     """
 
-    compute: Callable[[Sequence[KeyT]], Sequence[ValueT]]
     entries: MutableMapping[KeyT, ValueT] = field(repr=False)
     _lock: Lock = field(default_factory=Lock, init=False, repr=False, compare=False)
 
-    def get(self, keys: Sequence[KeyT]) -> list[ValueT]:
+    def get(self, keys: Sequence[KeyT], compute: Callable[[Sequence[KeyT]], Sequence[ValueT]]) -> list[ValueT]:
         """
         Return the value of every key, computing only the keys not cached yet.
 
@@ -36,6 +33,8 @@ class EmbeddingCache[KeyT: Hashable, ValueT]:
         ----------
         keys : Sequence[KeyT]
             Keys to look up.
+        compute : Callable[[Sequence[KeyT]], Sequence[ValueT]]
+            Computes the values of keys, one per key in order.
 
         Returns
         -------
@@ -56,7 +55,7 @@ class EmbeddingCache[KeyT: Hashable, ValueT]:
                 else:
                     missing_keys.append(key)
             if missing_keys:
-                values: Sequence[ValueT] = self.compute(missing_keys)
+                values: Sequence[ValueT] = compute(missing_keys)
                 if len(values) != len(missing_keys):
                     raise ValueError(f"expected {len(missing_keys)} computed values. got {len(values)}")
                 computed_values: dict[KeyT, ValueT] = dict(zip(missing_keys, values, strict=True))

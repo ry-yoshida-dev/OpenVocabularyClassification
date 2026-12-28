@@ -359,3 +359,13 @@ def test_onnx_runtime_classifies_like_pytorch(
         [[score for _, score in entries] for entries in expected],
         atol=1e-5,
     )
+
+
+def test_reference_images_too_large_to_read_are_reported(
+    image_directory: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 100)
+    reference: str = f"red:@{image_directory / 'b.png'}"
+    with pytest.raises(SystemExit):
+        run([str(image_directory / "b.png"), "--preset", "clip/openai_vit_b16", "--classes", reference])
+    assert "exceeds limit" in capsys.readouterr().err

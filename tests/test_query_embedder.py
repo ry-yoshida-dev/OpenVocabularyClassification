@@ -38,8 +38,11 @@ class CountingEmbedder:
         self.embedded_sentences.append(list(sentences))
         return torch.tensor([SENTENCE_EMBEDDINGS[sentence] for sentence in sentences])
 
-    def embed_references(self, references: Sequence[VisualReference], is_letterboxed: bool) -> torch.Tensor:
+    def embed_references(
+        self, references: Sequence[VisualReference], is_letterboxed: bool, batch_size: int
+    ) -> torch.Tensor:
         assert is_letterboxed
+        assert batch_size == 4
         self.embedded_references.extend(references)
         return torch.tensor([[float(reference.image.width), float(reference.image.height)] for reference in references])
 
@@ -59,7 +62,7 @@ def build_query_embedder(sentence_cache_capacity: int = 16) -> tuple[QueryEmbedd
 
 
 def embedded(query_embedder: QueryEmbedder, layout: EmbeddingLayout) -> torch.Tensor:
-    return query_embedder.embed(layout, is_letterboxed=True)
+    return query_embedder.embed(layout, is_letterboxed=True, batch_size=4)
 
 
 ENSEMBLED: PromptAggregation = PromptAggregation()
