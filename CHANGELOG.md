@@ -6,6 +6,10 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Needs ImageEncoding 0.3.0 and InferenceEngine 0.6.0, whose records of an export are named after the models they hold.
+
 ## [0.2.0] - 2026-12-28
 
 ### Added
