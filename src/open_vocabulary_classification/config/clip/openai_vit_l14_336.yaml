@@ -1,37 +1,47 @@
 classifier:
-  backend: clip
-  weights_path: openai/clip-vit-large-patch14-336
-  image_pooling: class_token
-  image_fit: letterbox
+  encoder:
+    backend: clip
+    weights:
+      name: openai/clip-vit-large-patch14-336
+      license: null
+      revision: null
+      is_pickle_allowed: true
+    features:
+      layers: []
+      is_local_included: false
+      is_layer_normalized: true
+      is_patch_mean_embedded: false
+    execution:
+      device: auto
+      precision: float32
+      batch_size: 8
+      runtime: pytorch
+      onnx_runtime:
+        accelerator: auto
+        tensorrt:
+          is_fp16_enabled: false
+          is_bf16_enabled: false
+          engine_cache_directory: null
+          timing_cache_directory: null
+          max_workspace_bytes: null
+          builder_optimization_level: 3
+        cuda:
+          memory_limit_bytes: null
+          arena_extend_strategy: next_power_of_two
+          convolution_algorithm_search: exhaustive
+          is_tf32_enabled: true
+        coreml:
+          compute_units: all
+          model_format: ml_program
+          specialization_strategy: default
+          is_low_precision_gpu_accumulation_allowed: false
+          model_cache_directory: null
+      triton_url: localhost:8000
+      triton_protocol: http
+  is_letterboxed: true
   text_templates:
     - "a photo of a {}."
   aggregation:
-    - {unit: template, timing: embedding, method: mean}
-    - {unit: prompt, timing: similarity, method: max}
-  execution:
-    device: auto
-    precision: float32
-    batch_size: 8
-    runtime: pytorch
-    onnx_runtime:
-      accelerator: auto
-      tensorrt:
-        is_fp16_enabled: false
-        is_bf16_enabled: false
-        engine_cache_directory: null
-        timing_cache_directory: null
-        max_workspace_bytes: null
-        builder_optimization_level: 3
-      cuda:
-        memory_limit_bytes: null
-        arena_extend_strategy: next_power_of_two
-        convolution_algorithm_search: exhaustive
-        is_tf32_enabled: true
-      coreml:
-        compute_units: all
-        model_format: ml_program
-        specialization_strategy: default
-        is_low_precision_gpu_accumulation_allowed: false
-        model_cache_directory: null
-    triton_url: localhost:8000
-    triton_protocol: http
+    steps:
+      - {unit: template, timing: embedding, method: mean}
+      - {unit: prompt, timing: similarity, method: max}

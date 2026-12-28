@@ -1,50 +1,35 @@
-from inference_engine import (
-    CoreMLOptions,
-    CudaOptions,
-    Device,
-    OnnxAccelerator,
-    OnnxExecutionProvider,
-    OnnxExportSettings,
-    OnnxRuntimeOptions,
-    Precision,
-    RuntimeKind,
-    RuntimeSettings,
-    TensorRTOptions,
-    TritonInstanceKind,
-    TritonModelConfig,
-    TritonProtocol,
-)
+"""
+Open-vocabulary image classification with CLIP and SigLIP models behind one interface.
+"""
 
-from .classifier import OpenVocabularyClassifier
-from .image_tiling import ImageTiling
-from .letterbox import Letterbox
-from .options import (
+from .aggregation import (
     AggregationMethod,
     AggregationStep,
     AggregationTiming,
     AggregationUnit,
-    ClassifierBackend,
-    ImageFit,
-    ImagePooling,
     PromptAggregation,
-    ScoreActivation,
 )
+from .classifier import OpenVocabularyClassifier
+from .classifier_loader import ClassifierLoader
+from .image_tiler import ImageTiler
+from .presets import CLASSIFIER_PRESETS
 from .prompt import (
-    EmbeddingEntry,
     EmbeddingLayout,
     EntryLabel,
     Prompt,
-    PromptKind,
     PromptQuery,
     TextQuery,
     TextTemplates,
     VisualQuery,
     VisualReference,
 )
-from .result import Classification, ClassificationRecord, ClassificationResult, ClassScores, LogitAggregation
-from .settings import ClassifierSettings, PresetCatalog
+from .results import Classification, ClassificationRecord, ClassificationResult
+from .scoring import ClassScores, LogitAggregator, ScoreActivation
+from .settings import ClassifierSettings
+from .square_padder import SquarePadder
 
 __all__ = [
+    "CLASSIFIER_PRESETS",
     "AggregationMethod",
     "AggregationStep",
     "AggregationTiming",
@@ -53,39 +38,20 @@ __all__ = [
     "Classification",
     "ClassificationRecord",
     "ClassificationResult",
-    "ClassifierBackend",
+    "ClassifierLoader",
     "ClassifierSettings",
-    "CoreMLOptions",
-    "CudaOptions",
-    "Device",
-    "EmbeddingEntry",
     "EmbeddingLayout",
     "EntryLabel",
-    "ImageFit",
-    "ImagePooling",
-    "ImageTiling",
-    "Letterbox",
-    "LogitAggregation",
-    "OnnxAccelerator",
-    "OnnxExecutionProvider",
-    "OnnxExportSettings",
-    "OnnxRuntimeOptions",
+    "ImageTiler",
+    "LogitAggregator",
     "OpenVocabularyClassifier",
-    "Precision",
-    "PresetCatalog",
     "Prompt",
     "PromptAggregation",
-    "PromptKind",
     "PromptQuery",
-    "RuntimeKind",
-    "RuntimeSettings",
     "ScoreActivation",
-    "TensorRTOptions",
+    "SquarePadder",
     "TextQuery",
     "TextTemplates",
-    "TritonInstanceKind",
-    "TritonModelConfig",
-    "TritonProtocol",
     "VisualQuery",
     "VisualReference",
 ]

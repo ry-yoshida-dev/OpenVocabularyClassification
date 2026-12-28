@@ -5,18 +5,17 @@ from typing import cast
 
 import numpy as np
 import pytest
+from image_encoding import EncoderBackend, EncoderExporter
 from PIL import Image
+from settings_builder import classifier_settings
 
 from open_vocabulary_classification import (
+    CLASSIFIER_PRESETS,
     ClassificationResult,
-    ClassifierBackend,
+    ClassifierLoader,
     ClassifierSettings,
-    Device,
-    ImagePooling,
     OpenVocabularyClassifier,
-    PresetCatalog,
     Prompt,
-    RuntimeSettings,
     TextQuery,
     VisualQuery,
 )
@@ -102,13 +101,8 @@ def test_files_are_classified_like_their_images(checkpoint_directory: Path, imag
     depth: Image.Image = Image.fromarray(np.arange(1000, 41000, 100, dtype=np.uint16).reshape(20, 20))
     transparent: Image.Image = Image.new("RGBA", (20, 20), (200, 30, 40, 90))
     arguments: list[str] = [*siglip_arguments(checkpoint_directory), "--classes", "cat", "dog", "--top-k", "2"]
-    settings: ClassifierSettings = ClassifierSettings(
-        backend=ClassifierBackend.SIGLIP,
-        weights_path=str(checkpoint_directory / "siglip"),
-        image_pooling=ImagePooling.ATTENTION,
-        execution=RuntimeSettings(device=Device.CPU),
-    )
-    classifier: OpenVocabularyClassifier = settings.build()
+    settings: ClassifierSettings = classifier_settings(EncoderBackend.SIGLIP, checkpoint_directory / "siglip")
+    classifier: OpenVocabularyClassifier = ClassifierLoader.load(settings)
     for name, image in (("depth.png", depth), ("transparent.png", transparent)):
         path: Path = image_directory / name
         image.save(path)
@@ -180,10 +174,8 @@ def test_text_output_with_overrides(checkpoint_directory: Path, image_directory:
             str(checkpoint_directory / "clip"),
             "--backend",
             "clip",
-            "--pooling",
-            ImagePooling.PATCH_MEAN.value,
-            "--image-fit",
-            "native",
+            "--patch-mean",
+            "--no-letterbox",
             "--templates",
             "{}",
             "--device",
@@ -200,11 +192,15 @@ def test_text_output_with_overrides(checkpoint_directory: Path, image_directory:
     assert len(lines) == 3
 
 
+def test_merged_prompts_print_no_matched_query(checkpoint_directory: Path, image_directory: Path) -> None:
+    arguments: list[str] = [str(image_directory / "b.png"), *siglip_arguments(checkpoint_directory), "--classes", "cat"]
+    output: str = run([*arguments, "--format", "text", "--aggregation", "template_and_prompt:embedding:mean"])
+    assert "cat" in output
+    assert "None" not in output
+
+
 def test_list_presets() -> None:
-    output: str = run(["--list-presets"])
-    assert output.splitlines() == [
-        f"{backend.value}/{name}" for backend in ClassifierBackend for name in PresetCatalog.names(backend)
-    ]
+    assert run(["--list-presets"]).splitlines() == list(CLASSIFIER_PRESETS.names())
 
 
 @pytest.mark.parametrize(
@@ -248,7 +244,10 @@ def test_visual_queries_from_the_command_line(checkpoint_directory: Path, image_
         ]
     )
     records: list[dict[str, object]] = json.loads(output)["classifications"]
-    assert {record["matched_query_kind"] for record in records} == {"text", "visual"}
+    assert {(record["matched_query_text"], record["matched_query_reference_count"]) for record in records} == {
+        ("cat", None),
+        (None, 1),
+    }
 
 
 @pytest.mark.parametrize(
@@ -257,11 +256,12 @@ def test_visual_queries_from_the_command_line(checkpoint_directory: Path, image_
         (["image.png", "--classes", "cat", "--preset", "clip/openai_vit_b16", "--top-k", "0"], "--top-k"),
         (["image.png", "--classes", "cat", "--preset", "clip/openai_vit_b16", "--threshold", "2"], "--threshold"),
         (["image.png", "--classes", "cat", "--preset", "clip/openai_vit_b16", "--backend", "siglip"], "--backend"),
-        (["image.png", "--classes", "cat", "--preset", "foo/bar"], "--preset"),
+        (["image.png", "--classes", "cat", "--preset", "foo/bar"], "no preset"),
         (["image.png", "--classes", "cat", "--preset", "clip/missing"], "no preset"),
         (["missing.png", "--classes", "cat", "--preset", "clip/openai_vit_b16"], "no image file"),
         (["image.png", "--classes", "cat", "--preset", "clip/openai_vit_b16", "--batch-size", "0"], "batch_size"),
         (["image.png", "--classes", "cat", "--preset", "clip/openai_vit_b16", "--tile-grid", "1"], "grid_size"),
+        (["image.png", "--classes", "cat", "--preset", "clip/openai_vit_b16", "--tile-overlap", "0.5"], "--tile-grid"),
         (["image.png", "--classes", "cat", "cat", "--preset", "clip/openai_vit_b16"], "more than once"),
         (
             [
@@ -337,12 +337,9 @@ def test_onnx_runtime_classifies_like_pytorch(
     checkpoint_directory: Path, image_directory: Path, tmp_path: Path
 ) -> None:
     export_directory: Path = tmp_path / "siglip_onnx"
-    ClassifierSettings(
-        backend=ClassifierBackend.SIGLIP,
-        weights_path=str(checkpoint_directory / "siglip"),
-        image_pooling=ImagePooling.ATTENTION,
-        execution=RuntimeSettings(device=Device.CPU),
-    ).export(export_directory)
+    EncoderExporter().export(
+        classifier_settings(EncoderBackend.SIGLIP, checkpoint_directory / "siglip").encoder, export_directory
+    )
     arguments: list[str] = [str(image_directory), "--classes", "cat", "dog", "--top-k", "2"]
     expected: list[list[tuple[str, float]]] = classifications_of(
         run([*arguments, *siglip_arguments(checkpoint_directory)])

@@ -1,9 +1,9 @@
 from .least_recently_used import LeastRecentlyUsedMapping
 from .per_key import EmbeddingCache
-from .store import QueryEmbeddingStore
+from .query_embedder import QueryEmbedder
 
 __all__ = [
     "EmbeddingCache",
     "LeastRecentlyUsedMapping",
-    "QueryEmbeddingStore",
+    "QueryEmbedder",
 ]

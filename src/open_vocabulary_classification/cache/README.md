@@ -10,17 +10,17 @@ Thread-safe prompt embeddings cached per sentence (a text query filled into one 
 | --------- | ----------- |
 | [per_key.py](./per_key.py) | `EmbeddingCache`, thread-safe embeddings computed per key and kept for later prompts. |
 | [least_recently_used.py](./least_recently_used.py) | `LeastRecentlyUsedMapping`, a mapping bounded to a capacity. |
-| [store.py](./store.py) | `QueryEmbeddingStore`, which assembles prompt and text embeddings from the caches. |
+| [query_embedder.py](./query_embedder.py) | `QueryEmbedder`, which assembles prompt and text embeddings from the caches. |
 
 ## Examples
 
 ```python
-store = QueryEmbeddingStore(
+query_embedder = QueryEmbedder(
     embed_sentences=embed_sentences,
     embed_references=embed_references,
     sentence_cache_capacity=16384,
 )
 templates = TextTemplates(("a photo of a {}.",))
-prompt_embeddings = store.embed(EmbeddingLayout.of(prompt, templates, PromptAggregation()))
-text_embeddings = store.embed_texts(["dog", "a red car"], templates)
+prompt_embeddings = query_embedder.embed(EmbeddingLayout(prompt, templates, PromptAggregation()))
+text_embeddings = query_embedder.embed_texts(["dog", "a red car"], templates)
 ```

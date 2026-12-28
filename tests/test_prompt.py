@@ -3,7 +3,7 @@ from collections.abc import Mapping, Sequence
 import pytest
 from PIL import Image
 
-from open_vocabulary_classification import Prompt, PromptKind, PromptQuery, TextQuery, VisualQuery, VisualReference
+from open_vocabulary_classification import Prompt, PromptQuery, TextQuery, VisualQuery, VisualReference
 
 
 def build_reference() -> VisualReference:
@@ -12,7 +12,6 @@ def build_reference() -> VisualReference:
 
 def test_text_prompt_classes_follow_the_keys() -> None:
     prompt: Prompt = Prompt.from_texts({" dog ": ("dog", " puppy", "hound "), "cat": ("cat",)})
-    assert prompt.kinds == frozenset({PromptKind.TEXT})
     assert prompt.class_names == ("dog", "cat")
     assert prompt.queries == (TextQuery("dog"), TextQuery("puppy"), TextQuery("hound"), TextQuery("cat"))
     assert prompt.query_class_ids == (0, 0, 0, 1)
@@ -33,7 +32,6 @@ def test_one_class_mixes_text_and_visual_queries() -> None:
             "dog": (TextQuery("dog"), VisualQuery(my_dog_references)),
         }
     )
-    assert prompt.kinds == frozenset({PromptKind.TEXT, PromptKind.VISUAL})
     assert prompt.query_class_ids == (0, 1, 1)
     assert [query_ids.tolist() for query_ids in prompt.class_query_ids] == [[0], [1, 2]]
     assert prompt.queries[2] == VisualQuery(my_dog_references)

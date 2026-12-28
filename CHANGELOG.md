@@ -6,27 +6,77 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-28
+
+### Added
+
+- `ClassifierLoader.load(settings, model_downloader=None)` loads a classifier, checking the license of its weights against the
+  use policy of the downloader. Every preset names weights ImageEncoding pins and declares the license of.
+
 ### Changed
 
-- **Breaking:** how a classifier runs is in a section of its own, `execution`, which is the `RuntimeSettings` of
-  [InferenceEngine](https://github.com/ry-yoshida-dev/InferenceEngine) 0.4.0, also importable from the package:
-  `device`, `precision`, `batch_size`, `runtime`, `onnx_runtime`, `triton_url` and `triton_protocol` move there, in YAML
-  files and Hydra overrides too (`classifier.device` is `classifier.execution.device`). `ClassifierSettings(device=...)`
-  is `ClassifierSettings(execution=RuntimeSettings(device=...))`. The presets keep their batch sizes; settings that give
-  none run 16 images per forward pass instead of 8, as `open-vocabulary-classify --weights` does without `--batch-size`.
-- **Breaking:** `ClassifierSettings.export` takes the `OnnxExportSettings` of
-  [InferenceEngine](https://github.com/ry-yoshida-dev/InferenceEngine) 0.3.0, the new name of `GraphExportSettings`,
-  which is also importable from `open_vocabulary_classification` under the new name only.
-- **Breaking:** the encoders are those of the ImageEncoding after 0.1.0. `ClassifierSettings.encoder_settings()` returns
-  its new `EncoderSettings`, which `image_encoding.EncoderLoader.load` loads instead of a `build` method.
-- **Breaking:** exports made before no longer load; export every checkpoint again.
-- Images are resized and normalized on the device of the model instead of the CPU. On a GPU, scores differ slightly from
-  those of a CPU, because resized pixels are rounded differently.
+- **Breaking:** `ClassifierSettings` is `encoder`, the `EncoderSettings` of ImageEncoding as they are, and what only classifying
+  needs: `is_letterboxed`, `text_templates` and `aggregation`. YAML files follow, and are built by DataclassInitializer: a
+  missing or unknown field raises `ValueError` instead of `KeyError`.
+- **Breaking:** settings that give no `batch_size` run 16 images at once instead of 8; the presets keep theirs.
+- **Breaking:** importing the package loads PyTorch and `transformers`, which takes about two seconds.
+- **Breaking:** `OpenVocabularyClassifier` is the one classifier, of every model and runtime, instead of a base class.
+- **Breaking:** `ClassificationResult` holds the `ClassScores` of the image as `class_scores` instead of repeating them.
+- **Breaking:** `EmbeddingLayout.entries` are `EntryLabel`, and `cells` are the sentences and visual queries they embed.
+- **Breaking:** `open-vocabulary-classify` refuses `--tile-overlap` without `--tile-grid` instead of ignoring it.
+- **Breaking:** exports made with an earlier version no longer load, since ImageEncoding records other settings in them.
+  Export every checkpoint again.
+- Images are resized on the device of the model instead of always on the CPU, so scores on a GPU change slightly.
+- **Breaking:** classes are named after what they do; what they compute is unchanged. `is_letterboxed` and the options of
+  `open-vocabulary-classify` keep their names.
+
+  | Before | Now |
+  | ------ | --- |
+  | `ImageTiling`, `image_tiling` | `ImageTiler`, `image_tiler` |
+  | `tiling=` of the methods of `OpenVocabularyClassifier` | `tiler=` |
+  | `Letterbox`, `letterbox` | `SquarePadder`, `square_padder` |
+  | `LogitAggregation` | `LogitAggregator`, in `scoring.logit_aggregator` |
+  | `PreparedPrompt.aggregation` | `PreparedPrompt.aggregator` |
+  | `cache.QueryEmbeddingStore`, `cache.store` | `cache.QueryEmbedder`, `cache.query_embedder` |
 
 ### Fixed
 
-- An `execution.batch_size` larger than the one a classifier was loaded with reaches the image model when `settings` is
-  replaced after loading; the encoder split the images by the size it was loaded with.
+- `open-vocabulary-classify` no longer prints `<None reference images>` for a class whose prompts were merged before they were
+  compared with the image.
+
+### Removed
+
+- **Breaking:** the names below, and the folders `options` and `backends`.
+
+### Migration
+
+| Before | Now |
+| ------ | --- |
+| `settings.build()` | `ClassifierLoader.load(settings)` |
+| `settings.export(directory, export_settings)` | `image_encoding.EncoderExporter().export(settings.encoder, directory, export_settings)` |
+| `settings.encoder_settings()` | `settings.encoder` |
+| `ClassifierSettings.from_mapping(values)`, `AggregationStep.from_mapping(values)` | `DataclassInitializer.build(ClassifierSettings, values)`, `DataclassInitializer.build(AggregationStep, values)` |
+| `step.to_mapping()` | `dataclasses.asdict(step)` |
+| `ClassifierBackend.CLIP`, `ClassifierBackend.SIGLIP` | `image_encoding.EncoderBackend.CLIP`, `EncoderBackend.SIGLIP` |
+| `backend`, `weights_path` | `encoder.backend`, `encoder.weights.name` |
+| `device`, `precision`, `batch_size`, `runtime` and the other runtime fields | `encoder.execution.device`, and so on |
+| `PresetCatalog.load(ClassifierBackend.CLIP, "openai_vit_b16")`, `PresetCatalog.load_file(path)` | `CLASSIFIER_PRESETS.load("clip/openai_vit_b16")`, `CLASSIFIER_PRESETS.load_file(path)` |
+| `PresetCatalog.names(backend)` | `CLASSIFIER_PRESETS.names()`, each as `<backend>/<name>` |
+| `image_pooling: patch_mean`, any other `image_pooling` | `encoder.features.is_patch_mean_embedded: true`, `false` (the default) |
+| `image_fit: letterbox`, `image_fit: native` | `is_letterboxed: true` (the default), `false` |
+| `aggregation: [...]` in YAML, `PromptAggregation.of(steps)` | `aggregation: {steps: [...]}`, `PromptAggregation(tuple(steps))` |
+| `--pooling patch_mean`, `--image-fit native` | `--patch-mean`, `--no-letterbox` |
+| `ImagePooling`, `ImageFit`, `backend.supported_image_poolings`, `backend.trained_image_pooling` | The two booleans; every backend takes both |
+| `ClipClassifier`, `SiglipClassifier`, `Siglip2NaFlexClassifier`, and their bases | `OpenVocabularyClassifier`; `settings.encoder.backend` tells the family |
+| `classifier.batch_size`, `classifier.image_pooling`, `classifier.score_activation` | `classifier.settings.encoder.execution.batch_size`, `classifier.settings.encoder.features.is_patch_mean_embedded`, `ScoreActivation.of(classifier.settings.encoder.backend)` |
+| `result.scores`, `result.class_logits`, `result.matched_entry_ids` | `result.class_scores.scores`, `result.class_scores.class_logits`, `result.class_scores.matched_entry_ids` |
+| `result.aggregation`, `result.score_activation` | `result.layout.aggregation`, `ScoreActivation.of(classifier.settings.encoder.backend)` |
+| `ClassScores.of(aggregation, logits, activation)` | `aggregator.score(logits, activation)` |
+| `LogitAggregation.of(layout)` | `LogitAggregator(layout.entries, layout.aggregation)` |
+| `EmbeddingLayout.of(prompt, templates, aggregation)`, `layout.entry_labels` | `EmbeddingLayout(prompt, templates, aggregation)`, `layout.entries` |
+| `EmbeddingEntry` | `EntryLabel`; `layout.cells` and `layout.embedding_group_ids` tell its members |
+| `PromptKind`, `query.kind`, `prompt.kinds`, `matched_query_kind` in records | The class of the query, `TextQuery` or `VisualQuery`; in records, `matched_query_text` or `matched_query_reference_count` is given |
+| `Device`, `Precision`, `RuntimeKind`, `GraphExportSettings` and the ONNX Runtime and Triton types | The same names in `inference_engine`; `GraphExportSettings` is `OnnxExportSettings` |
 
 ## [0.1.0] - 2026-12-27
 
