@@ -37,6 +37,8 @@ class Prompt:
 
     Raises
     ------
+    TypeError
+        If a query is neither a ``TextQuery`` nor a ``VisualQuery``, e.g. a plain string; ``from_texts`` takes those.
     ValueError
         If there is no class, a class name is blank or duplicated, a class has no query, a phrase or visual query
         is given twice (phrases compared ignoring case), or one visual reference is used by two classes.
@@ -64,6 +66,7 @@ class Prompt:
             query_class_ids.extend([len(class_names)] * len(queries_of_class))
             class_names.append(stripped_name)
             queries.extend(queries_of_class)
+        self._validate_query_types(queries)
         self._validate_distinct_queries(queries, query_class_ids)
         object.__setattr__(self, "class_names", tuple(class_names))
         object.__setattr__(self, "queries", tuple(queries))
@@ -135,6 +138,13 @@ class Prompt:
         """
         query_class_ids: Int64Array = np.array(self.query_class_ids, dtype=np.int64)
         return tuple(np.flatnonzero(query_class_ids == class_id) for class_id in range(len(self.class_names)))
+
+    @staticmethod
+    def _validate_query_types(queries: Sequence[object]) -> None:
+        # A query of another type would be left out of the embeddings, and shift the scores of the classes after it.
+        for query in queries:
+            if not isinstance(query, TextQuery | VisualQuery):
+                raise TypeError(f"queries must be TextQuery or VisualQuery. got {query!r}")
 
     @staticmethod
     def _validate_distinct_queries(queries: Sequence[PromptQuery], query_class_ids: Sequence[int]) -> None:

@@ -1,4 +1,5 @@
 from collections.abc import Mapping, Sequence
+from typing import cast
 
 import pytest
 from PIL import Image
@@ -96,3 +97,13 @@ def test_one_string_is_not_read_as_several_names_or_phrases() -> None:
         Prompt.from_class_names("cat")
     with pytest.raises(TypeError, match="phrases of 'dog'"):
         Prompt.from_texts({"dog": "cat"})
+
+
+@pytest.mark.parametrize("queries", ["dog", ("dog",), (TextQuery("puppy"), "dog")])
+def test_plain_strings_are_not_read_as_queries(queries: object) -> None:
+    class_queries: dict[str, Sequence[PromptQuery]] = {
+        "dog": cast(Sequence[PromptQuery], queries),
+        "cat": (TextQuery("cat"),),
+    }
+    with pytest.raises(TypeError, match="must be TextQuery or VisualQuery"):
+        Prompt(class_queries)
