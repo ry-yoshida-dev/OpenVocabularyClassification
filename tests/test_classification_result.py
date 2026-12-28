@@ -398,3 +398,17 @@ def test_labels_merge_along_the_axis_of_a_unit() -> None:
     assert label.merged(AggregationUnit.TEMPLATE_AND_PROMPT) == EntryLabel(1, None, None)
     with pytest.raises(ValueError, match="ordered by class"):
         LogitAggregator((EntryLabel(1, 0, None), EntryLabel(0, 1, None)), SIMILARITY_MAX)
+
+
+@pytest.mark.parametrize("offset", [60.0, -60.0])
+def test_classes_are_ranked_where_their_scores_round_to_the_same_value(offset: float) -> None:
+    # Images compared with images get logits far above those of texts, e.g. 104 for equal images and SigLIP.
+    result: ClassificationResult = build_result(ScoreActivation.SIGMOID, QUERY_LOGITS[::-1] + offset)
+    assert [classification.logit for classification in result.top_k(3)] == sorted(
+        (classification.logit for classification in result), reverse=True
+    )
+    assert result.top.logit == offset + 3.0
+
+
+def test_sigmoid_keeps_its_precision_for_low_logits() -> None:
+    np.testing.assert_allclose(ScoreActivation.SIGMOID.apply(np.array([-30.0, -50.0])), np.exp([-30.0, -50.0]))

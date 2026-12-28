@@ -18,35 +18,38 @@ class QueryEmbedder:
     of its references; every ``EMBEDDING`` step of the layout then averages its groups and normalizes again. Prompts
     sharing sentences or references reuse the cached embeddings, whatever the templates and aggregation. The sentences
     used least recently are dropped first; reference embeddings are held weakly, so they are dropped together with their
-    reference. Every cached embedding owns its storage, so evicting it frees its memory. Both caches are thread-safe.
+    reference, and are kept apart by whether the reference was letterboxed. Every cached embedding owns its storage, so
+    evicting it frees its memory. Both caches are thread-safe.
 
     Attributes
     ----------
     embed_sentences : Callable[[Sequence[str]], torch.Tensor]
         Computes the text embedding of each sentence, shape (S, D).
-    embed_references : Callable[[Sequence[VisualReference]], torch.Tensor]
-        Computes the image embedding of each reference, shape (R, D).
+    embed_references : Callable[[Sequence[VisualReference], bool], torch.Tensor]
+        Computes the image embedding of each reference, letterboxed if the second argument is True, shape (R, D).
     sentence_cache_capacity : int
         Maximum number of sentences whose embeddings are kept.
     """
 
     embed_sentences: Callable[[Sequence[str]], torch.Tensor]
-    embed_references: Callable[[Sequence[VisualReference]], torch.Tensor]
+    embed_references: Callable[[Sequence[VisualReference], bool], torch.Tensor]
     sentence_cache_capacity: int
     _sentences: EmbeddingCache[str, torch.Tensor] = field(init=False, repr=False)
-    _references: EmbeddingCache[VisualReference, torch.Tensor] = field(init=False, repr=False)
+    _references: dict[bool, EmbeddingCache[VisualReference, torch.Tensor]] = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
+        # The caches hold the functions, not this object: a cycle would delay freeing the models behind them.
+        embed_sentences: Callable[[Sequence[str]], torch.Tensor] = self.embed_sentences
         self._sentences = EmbeddingCache(
-            compute=lambda sentences: self._normalized_rows(self.embed_sentences(sentences)),
+            compute=lambda sentences: QueryEmbedder._normalized_rows(embed_sentences(sentences)),
             entries=LeastRecentlyUsedMapping[str, torch.Tensor](self.sentence_cache_capacity),
         )
-        self._references = EmbeddingCache(
-            compute=lambda references: self._normalized_rows(self.embed_references(references)),
-            entries=WeakKeyDictionary[VisualReference, torch.Tensor](),
-        )
+        self._references = {
+            is_letterboxed: self._reference_cache(self.embed_references, is_letterboxed)
+            for is_letterboxed in (False, True)
+        }
 
-    def embed(self, layout: EmbeddingLayout) -> torch.Tensor:
+    def embed(self, layout: EmbeddingLayout, *, is_letterboxed: bool) -> torch.Tensor:
         """
         Every embedding of a prompt layout.
 
@@ -54,6 +57,8 @@ class QueryEmbedder:
         ----------
         layout : EmbeddingLayout
             Embeddings of a prompt with text queries, visual queries or both.
+        is_letterboxed : bool
+            Whether visual references are padded to squares, as the images they are compared with.
 
         Returns
         -------
@@ -66,7 +71,9 @@ class QueryEmbedder:
         )
         embeddings: torch.Tensor = torch.stack(
             [
-                embedding_of_sentence[cell] if isinstance(cell, str) else self._visual_query_embedding(cell)
+                embedding_of_sentence[cell]
+                if isinstance(cell, str)
+                else self._visual_query_embedding(cell, is_letterboxed)
                 for cell in layout.cells
             ]
         )
@@ -97,9 +104,18 @@ class QueryEmbedder:
         grouped_embeddings: torch.Tensor = sentence_embeddings.reshape(len(texts), len(text_templates), -1)
         return torch.nn.functional.normalize(grouped_embeddings.sum(dim=1), dim=-1)
 
-    def _visual_query_embedding(self, query: VisualQuery) -> torch.Tensor:
-        reference_embeddings: torch.Tensor = torch.stack(self._references.get(query.references))
+    def _visual_query_embedding(self, query: VisualQuery, is_letterboxed: bool) -> torch.Tensor:
+        reference_embeddings: torch.Tensor = torch.stack(self._references[is_letterboxed].get(query.references))
         return torch.nn.functional.normalize(reference_embeddings.mean(dim=0), dim=-1)
+
+    @staticmethod
+    def _reference_cache(
+        embed_references: Callable[[Sequence[VisualReference], bool], torch.Tensor], is_letterboxed: bool
+    ) -> EmbeddingCache[VisualReference, torch.Tensor]:
+        return EmbeddingCache(
+            compute=lambda references: QueryEmbedder._normalized_rows(embed_references(references, is_letterboxed)),
+            entries=WeakKeyDictionary[VisualReference, torch.Tensor](),
+        )
 
     @staticmethod
     def _normalized_rows(embeddings: torch.Tensor) -> list[torch.Tensor]:

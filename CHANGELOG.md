@@ -10,7 +10,31 @@ Needs InferenceEngine 0.7.0.
 
 ### Changed
 
+- **Breaking:** `Prompt.from_class_names` raises `ValueError` for a repeated class name, which it dropped without a word, so
+  that the ids of the classes after it no longer matched the names given.
+- **Breaking:** `Prompt.from_class_names`, `Prompt.from_texts` and `OpenVocabularyClassifier.embed_texts` raise `TypeError`
+  for one string where they take several; its characters were read as classes, phrases or texts.
+- **Breaking:** `OpenVocabularyClassifier.settings` raises `ValueError` when anything of the encoder but its batch size is
+  replaced. The loaded model kept running, but was scored as the new `backend` says.
+- **Breaking:** images without pixels raise `ValueError`; some were padded and classified as a plain square.
+- **Breaking:** `cache.QueryEmbedder.embed` takes `is_letterboxed`, which it hands to `embed_references` with the references.
+- Images longer than 4096 pixels are shrunk by a whole factor before they are padded to a square, so their scores change
+  slightly.
+- `ImageEmbedder` converts, pads and embeds images, which `OpenVocabularyClassifier` did itself.
 - The presets write out `fixed_batch_size`, the Core ML option InferenceEngine 0.7.0 adds, at its default of null.
+
+### Fixed
+
+- Classes are ranked by their logits where their scores round to the same value. SigLIP scores every class of a visual query
+  that is similar enough 1.0, so `top`, `top_k` and the filters put the first class of the prompt first.
+- Sigmoid scores of logits below about -37 are no longer 0.0.
+- Visual references are embedded again when `is_letterboxed` is replaced; the earlier embeddings were kept.
+- A batch size raised after loading is used; images still ran in mini-batches of the size the encoder was loaded with.
+- Visual references are converted and padded one mini-batch at a time instead of all at once.
+- A long, thin image no longer takes the memory of a square of its length: one of 20000 x 100 pixels took 1.2 GB, now 48 MB.
+- `is_letterboxed` shows images whole with checkpoints whose center crop is smaller than what they resize images to, too.
+- The model is freed with its classifier instead of at a later run of the garbage collector.
+- `open-vocabulary-classify` names the file it cannot read; it printed the number of the error, such as `2`.
 
 ## [0.3.0] - 2026-12-28
 

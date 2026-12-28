@@ -77,7 +77,7 @@ class ClassificationResult:
         Returns
         -------
         Classification
-            Class with the highest score; the lowest class id on ties.
+            Class with the highest score, by logit where scores round to the same value; the lowest class id on ties.
         """
         return self.classification(int(self._ranked_class_ids()[0]))
 
@@ -148,7 +148,8 @@ class ClassificationResult:
         Returns
         -------
         tuple[Classification, ...]
-            At most ``k`` classes by descending score; lower class ids first on ties.
+            At most ``k`` classes by descending score, by logit where scores round to the same value; lower class ids
+            first on ties.
 
         Raises
         ------
@@ -231,4 +232,5 @@ class ClassificationResult:
         return [classification.to_record() for classification in self]
 
     def _ranked_class_ids(self) -> Int64Array:
-        return np.argsort(-self.class_scores.scores, kind="stable").astype(np.int64)
+        # Logits order the classes as their scores do, but still differ where scores round to the same 1.0 or 0.0.
+        return np.argsort(-self.class_scores.class_logits, kind="stable").astype(np.int64)

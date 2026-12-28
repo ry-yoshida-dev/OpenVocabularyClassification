@@ -100,7 +100,8 @@ class ClassifyCommand:
                 tiler = replace(tiler, overlap_ratio=namespace.tile_overlap)
             settings: ClassifierSettings = cls._settings(parser, namespace)
         except (OSError, KeyError, TypeError, ValueError) as error:
-            parser.error(str(error.args[0]) if error.args else repr(error))
+            # A KeyError quotes its message; the first argument of an OSError is its number.
+            parser.error(str(error.args[0]) if isinstance(error, KeyError) and error.args else str(error))
         classifier: OpenVocabularyClassifier = load_classifier(settings)
         output_format: OutputFormat = namespace.format
         for result in classifier.iter_classify_images((image.to_PIL() for image in images), prompt, tiler):

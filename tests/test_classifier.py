@@ -8,10 +8,11 @@ import numpy as np
 import pytest
 import torch
 from array_type import Float64Array
-from image_encoding import EncoderBackend, ImageEncoder
+from image_encoding import EncoderBackend, EncoderSettings, ImageEncoder
 from inference_engine import Device, RuntimeSettings
 from PIL import Image
 from settings_builder import classifier_settings
+from transformers import CLIPImageProcessor
 
 from open_vocabulary_classification import (
     AggregationMethod,
@@ -25,6 +26,8 @@ from open_vocabulary_classification import (
     Prompt,
     PromptAggregation,
     TextQuery,
+    VisualQuery,
+    VisualReference,
 )
 
 
@@ -55,9 +58,10 @@ class StubTextEncoder:
 class StubEncoder:
     """Embeds an image at the angle width / 10."""
 
-    image_processor: SimpleNamespace = SimpleNamespace(image_mean=[1 / 255, 2 / 255, 3 / 255])
+    image_processor: CLIPImageProcessor = CLIPImageProcessor(image_mean=[1 / 255, 2 / 255, 3 / 255])
 
-    def __init__(self, is_grid_shared: bool) -> None:
+    def __init__(self, settings: EncoderSettings, is_grid_shared: bool) -> None:
+        self.settings: EncoderSettings = settings
         self.is_grid_shared: bool = is_grid_shared
         self.text_encoder: StubTextEncoder = StubTextEncoder()
         self.mini_batch_sizes: list[int] = []
@@ -71,7 +75,7 @@ class StubEncoder:
 
 class StubClassifier(OpenVocabularyClassifier):
     def __init__(self, settings: ClassifierSettings, *, is_grid_shared: bool = True) -> None:
-        self.encoder: StubEncoder = StubEncoder(is_grid_shared)
+        self.encoder: StubEncoder = StubEncoder(settings.encoder, is_grid_shared)
         super().__init__(settings, cast(ImageEncoder, self.encoder))
 
 
@@ -329,3 +333,47 @@ def test_ensembled_templates_report_no_template() -> None:
     result: ClassificationResult = classifier.classify(IMAGES[0], PROMPT)
     assert len(classifier.embedding_layout(PROMPT)) == 3
     assert result.classification(0).matched_template is None
+
+
+def test_visual_references_follow_the_letterboxing_of_the_settings() -> None:
+    image: Image.Image = Image.new("RGB", (4, 10))
+    prompt: Prompt = Prompt({"mug": (VisualQuery((VisualReference(image),)),)})
+    classifier: StubClassifier = StubClassifier(build_settings(is_letterboxed=True))
+    assert_close(classifier.embed_prompt(prompt)[0], unit_vector(1.0))
+    classifier.settings = build_settings(is_letterboxed=False)
+    assert_close(classifier.embed_prompt(prompt)[0], unit_vector(0.4))
+    assert_close(classifier.embed_prompt(prompt)[0], classifier.embed_image(image))
+
+
+def test_visual_references_are_embedded_in_mini_batches() -> None:
+    classifier: StubClassifier = StubClassifier(build_settings(batch_size=2))
+    classifier.embed_prompt(Prompt({"mug": (VisualQuery(tuple(VisualReference(image) for image in IMAGES)),)}))
+    assert classifier.encoder.mini_batch_sizes == [2, 2, 1]
+
+
+def test_only_the_batch_size_of_a_loaded_encoder_is_replaced() -> None:
+    settings: ClassifierSettings = build_settings()
+    classifier: StubClassifier = StubClassifier(settings)
+    classifier.settings = build_settings(batch_size=4)
+    assert classifier.settings.encoder.execution.batch_size == 4
+    for replaced in (
+        build_settings(EncoderBackend.SIGLIP),
+        replace(
+            settings, encoder=replace(settings.encoder, execution=replace(settings.encoder.execution, triton_url="a:1"))
+        ),
+    ):
+        with pytest.raises(ValueError, match="load another classifier"):
+            classifier.settings = replaced
+    assert classifier.settings.encoder.execution.batch_size == 4
+
+
+@pytest.mark.parametrize("size", [(0, 5), (5, 0), (0, 0)])
+@pytest.mark.parametrize("tiler", [None, ImageTiler()])
+def test_images_without_pixels_raise(size: tuple[int, int], tiler: ImageTiler | None) -> None:
+    with pytest.raises(ValueError, match="must have pixels"):
+        StubClassifier(build_settings()).embed_image(Image.new("RGB", size), tiler)
+
+
+def test_one_string_is_not_read_as_several_texts() -> None:
+    with pytest.raises(TypeError, match="'dog'"):
+        StubClassifier(build_settings()).embed_texts("dog")

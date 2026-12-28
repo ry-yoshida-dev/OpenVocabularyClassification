@@ -259,6 +259,7 @@ def test_visual_queries_from_the_command_line(checkpoint_directory: Path, image_
         (["image.png", "--classes", "cat", "--preset", "foo/bar"], "no preset"),
         (["image.png", "--classes", "cat", "--preset", "clip/missing"], "no preset"),
         (["missing.png", "--classes", "cat", "--preset", "clip/openai_vit_b16"], "no image file"),
+        (["image.png", "--classes", "cat", "--config", "missing.yaml"], "missing.yaml"),
         (["image.png", "--classes", "cat", "--preset", "clip/openai_vit_b16", "--batch-size", "0"], "batch_size"),
         (["image.png", "--classes", "cat", "--preset", "clip/openai_vit_b16", "--tile-grid", "1"], "grid_size"),
         (["image.png", "--classes", "cat", "--preset", "clip/openai_vit_b16", "--tile-overlap", "0.5"], "--tile-grid"),

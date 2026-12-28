@@ -1,22 +1,22 @@
 from collections.abc import Callable, Iterable, Iterator, Sequence
-from functools import lru_cache
+from dataclasses import replace
+from functools import lru_cache, partial
 from itertools import batched
-from typing import ClassVar, cast
+from typing import ClassVar
 
 import numpy as np
 import torch
 from array_type import Float64Array
-from image_container import HighBitDepth, PILImageContainer
-from image_encoding import ImageEncoder, TextEncoder
+from image_encoding import EncoderSettings, ImageEncoder, TextEncoder
 from PIL import Image
 
 from .cache import QueryEmbedder
+from .image_embedder import ImageEmbedder
 from .image_tiler import ImageTiler
 from .prompt import EmbeddingLayout, Prompt, TextQuery, TextTemplates, VisualReference
 from .results import ClassificationResult
 from .scoring import LogitAggregator, PreparedPrompt, ScoreActivation
 from .settings import ClassifierSettings
-from .square_padder import SquarePadder
 
 
 class OpenVocabularyClassifier:
@@ -43,12 +43,6 @@ class OpenVocabularyClassifier:
     ``classify_embeddings(embed_images(images, tiler), prompt)`` equals ``classify_images(images, prompt, tiler)`` and
     lets many prompts reuse one pass of the image encoder. With a tiler every image has one embedding per view, shape
     (V, D), and each query keeps its highest logit over the views.
-
-    Attributes
-    ----------
-    settings : ClassifierSettings
-        Settings of the classifier. The templates, aggregation, letterboxing and batch size may be replaced after
-        loading.
     """
 
     TRANSPARENCY_BACKGROUND: ClassVar[tuple[int, int, int]] = (255, 255, 255)
@@ -74,18 +68,46 @@ class OpenVocabularyClassifier:
         """
         if encoder.text_encoder is None:
             raise ValueError(f"{encoder.settings.weights} embeds images only; classifying needs a text encoder too.")
-        self.settings: ClassifierSettings = settings
-        self._image_encoder: ImageEncoder = encoder
+        self._settings: ClassifierSettings = settings
         self._text_encoder: TextEncoder = encoder.text_encoder
-        self._square_padder: SquarePadder = SquarePadder(self._mean_color(encoder))
+        self._image_embedder: ImageEmbedder = ImageEmbedder(encoder, self.TRANSPARENCY_BACKGROUND)
+        # Nothing below holds a bound method of the classifier: such a cycle would keep the model in device memory after
+        # the classifier is dropped, until the garbage collector runs.
         self._query_embedder: QueryEmbedder = QueryEmbedder(
-            embed_sentences=self._embed_sentences,
-            embed_references=self._embed_references,
+            embed_sentences=partial(self._embed_sentences, self._text_encoder),
+            embed_references=partial(self._embed_references, self._image_embedder),
             sentence_cache_capacity=self.SENTENCE_CACHE_CAPACITY,
         )
         self._prepared_prompts: Callable[[Prompt, ClassifierSettings], PreparedPrompt] = lru_cache(
             maxsize=self.PROMPT_CACHE_CAPACITY
-        )(self._prepare_prompt)
+        )(partial(self._prepare_prompt, self._query_embedder))
+
+    @property
+    def settings(self) -> ClassifierSettings:
+        """
+        Settings of the classifier.
+
+        The templates, aggregation, letterboxing and batch size of images may be replaced after loading. Everything else
+        about the encoder is part of the loaded model, so replacing it raises ``ValueError``. Visual references are
+        embedded in mini-batches of the size the encoder was loaded with.
+
+        Returns
+        -------
+        ClassifierSettings
+            Settings given at construction or replaced since.
+        """
+        return self._settings
+
+    @settings.setter
+    def settings(self, settings: ClassifierSettings) -> None:
+        loaded: EncoderSettings = self._settings.encoder
+        batch_size: int = settings.encoder.execution.batch_size
+        if settings.encoder != replace(loaded, execution=replace(loaded.execution, batch_size=batch_size)):
+            raise ValueError(
+                f"only the batch size of a loaded encoder can be replaced. got {settings.encoder} for {loaded}; "
+                + "load another classifier instead."
+            )
+        self._settings = settings
 
     @property
     def logit_scale(self) -> float:
@@ -155,7 +177,7 @@ class OpenVocabularyClassifier:
         Raises
         ------
         ValueError
-            If ``images`` is empty.
+            If ``images`` is empty or an image has no pixels.
         """
         self._validate_images(images)
         return list(self.iter_classify_images(images, prompt, tiler))
@@ -184,8 +206,9 @@ class OpenVocabularyClassifier:
         ClassificationResult
             Result of each image, in input order; nothing for an empty stream.
         """
-        prepared_prompt: PreparedPrompt = self._prepared_prompts(prompt, self.settings)
-        for image_embeddings in self._iter_embedding_batches(images, tiler):
+        settings: ClassifierSettings = self.settings
+        prepared_prompt: PreparedPrompt = self._prepared_prompts(prompt, settings)
+        for image_embeddings in self._iter_embedding_batches(images, tiler, settings):
             for embedding_logits in self._logits(image_embeddings, prepared_prompt.embeddings):
                 yield self._result(embedding_logits, prepared_prompt)
 
@@ -278,10 +301,12 @@ class OpenVocabularyClassifier:
         Raises
         ------
         ValueError
-            If ``images`` is empty.
+            If ``images`` is empty or an image has no pixels.
         """
         self._validate_images(images)
-        image_embeddings: Float64Array = np.concatenate(list(self._iter_embedding_batches(images, tiler)))
+        image_embeddings: Float64Array = np.concatenate(
+            list(self._iter_embedding_batches(images, tiler, self.settings))
+        )
         return image_embeddings
 
     def iter_embed_images(
@@ -303,7 +328,7 @@ class OpenVocabularyClassifier:
             L2-normalized embedding of each image, shape (D,), or (V, D) with a tiler, in input order; nothing for
             an empty stream.
         """
-        for image_embeddings in self._iter_embedding_batches(images, tiler):
+        for image_embeddings in self._iter_embedding_batches(images, tiler, self.settings):
             yield from image_embeddings
 
     def embed_texts(self, texts: Sequence[str]) -> Float64Array:
@@ -326,9 +351,13 @@ class OpenVocabularyClassifier:
 
         Raises
         ------
+        TypeError
+            If ``texts`` is one string, whose characters would be embedded one by one.
         ValueError
             If ``texts`` is empty, or a text is blank or longer than the text model reads.
         """
+        if isinstance(texts, str):
+            raise TypeError(f"texts must be a sequence of strings. got the string {texts!r}")
         if not texts:
             raise ValueError("texts must contain at least one text.")
         stripped_texts: list[str] = [TextQuery(text).text for text in texts]
@@ -370,23 +399,32 @@ class OpenVocabularyClassifier:
         return self._prepared_prompts(prompt, self.settings).embeddings
 
     def _iter_embedding_batches(
-        self, images: Iterable[Image.Image], tiler: ImageTiler | None
+        self, images: Iterable[Image.Image], tiler: ImageTiler | None, settings: ClassifierSettings
     ) -> Iterator[Float64Array]:
-        batch_size: int = self.settings.encoder.execution.batch_size
+        batch_size: int = settings.encoder.execution.batch_size
         if tiler is None:
             for mini_batch in batched(images, batch_size):
-                yield self._to_array(self._embed_tensors(mini_batch))
+                yield self._embed(mini_batch, settings)
             return
         for image_batch in batched(images, max(1, batch_size // tiler.view_count)):
-            views: list[Image.Image] = [view for image in image_batch for view in tiler.views(self._to_rgb(image))]
-            view_embeddings: torch.Tensor = torch.cat(
-                [self._embed_tensors(mini_batch) for mini_batch in batched(views, batch_size)]
-            )
-            yield self._to_array(view_embeddings).reshape(len(image_batch), tiler.view_count, -1)
+            views: list[Image.Image] = [
+                view for image in image_batch for view in tiler.views(self._image_embedder.to_rgb(image))
+            ]
+            yield self._embed(views, settings).reshape(len(image_batch), tiler.view_count, -1)
 
-    def _prepare_prompt(self, prompt: Prompt, settings: ClassifierSettings) -> PreparedPrompt:
+    def _embed(self, images: Sequence[Image.Image], settings: ClassifierSettings) -> Float64Array:
+        return self._to_array(
+            self._image_embedder.embed(
+                images, is_letterboxed=settings.is_letterboxed, batch_size=settings.encoder.execution.batch_size
+            )
+        )
+
+    @classmethod
+    def _prepare_prompt(
+        cls, query_embedder: QueryEmbedder, prompt: Prompt, settings: ClassifierSettings
+    ) -> PreparedPrompt:
         layout: EmbeddingLayout = EmbeddingLayout(prompt, TextTemplates(settings.text_templates), settings.aggregation)
-        embeddings: Float64Array = self._to_array(self._query_embedder.embed(layout))
+        embeddings: Float64Array = cls._to_array(query_embedder.embed(layout, is_letterboxed=settings.is_letterboxed))
         embeddings.setflags(write=False)
         return PreparedPrompt(
             layout=layout,
@@ -394,23 +432,16 @@ class OpenVocabularyClassifier:
             embeddings=embeddings,
         )
 
-    def _embed_tensors(self, images: Sequence[Image.Image]) -> torch.Tensor:
-        embeddings: torch.Tensor = self._image_encoder.encode_tensors(
-            [self._prepare_image(image) for image in images]
-        ).global_feature
-        return torch.nn.functional.normalize(embeddings.cpu(), dim=-1)
+    @staticmethod
+    def _embed_references(
+        image_embedder: ImageEmbedder, references: Sequence[VisualReference], is_letterboxed: bool
+    ) -> torch.Tensor:
+        return image_embedder.embed([reference.image for reference in references], is_letterboxed=is_letterboxed)
 
-    def _embed_references(self, references: Sequence[VisualReference]) -> torch.Tensor:
-        return self._embed_tensors([reference.image for reference in references])
-
-    def _embed_sentences(self, sentences: Sequence[str]) -> torch.Tensor:
+    @staticmethod
+    def _embed_sentences(text_encoder: TextEncoder, sentences: Sequence[str]) -> torch.Tensor:
         # A query cut to the text positions would be scored as another one, so it is refused.
-        return self._text_encoder.encode_tensors(sentences, is_truncated=False).cpu()
-
-    def _prepare_image(self, image: Image.Image) -> Image.Image:
-        rgb_image: Image.Image = self._to_rgb(image)
-        is_padded: bool = self.settings.is_letterboxed and self._image_encoder.is_grid_shared
-        return self._square_padder.apply(rgb_image) if is_padded else rgb_image
+        return text_encoder.encode_tensors(sentences, is_truncated=False).cpu()
 
     def _logits(self, image_embeddings: Float64Array, prompt_embeddings: Float64Array) -> Float64Array:
         view_logits: Float64Array = image_embeddings @ prompt_embeddings.T * self.logit_scale + self.logit_bias
@@ -432,24 +463,6 @@ class OpenVocabularyClassifier:
         if not images:
             raise ValueError("images must contain at least one image.")
 
-    @classmethod
-    def _to_rgb(cls, image: Image.Image) -> Image.Image:
-        return PILImageContainer.from_pil(
-            image, background=cls.TRANSPARENCY_BACKGROUND, high_bit_depth=HighBitDepth.STRETCH
-        ).value
-
     @staticmethod
     def _to_array(embeddings: torch.Tensor) -> Float64Array:
         return embeddings.numpy().astype(np.float64)
-
-    @staticmethod
-    def _mean_color(encoder: ImageEncoder) -> tuple[int, int, int]:
-        image_mean: object = getattr(encoder.image_processor, "image_mean", None)
-        means: list[object] = (
-            list(cast(Sequence[object], image_mean)) if isinstance(image_mean, list | tuple) else [image_mean] * 3
-        )
-        channel_means: list[float] = [float(mean) for mean in means if isinstance(mean, float | int)]
-        if len(channel_means) != 3 or len(means) != 3:
-            raise TypeError(f"the image processor has no RGB image_mean. got {image_mean!r}")
-        red, green, blue = (round(min(max(mean, 0.0), 1.0) * 255.0) for mean in channel_means)
-        return red, green, blue

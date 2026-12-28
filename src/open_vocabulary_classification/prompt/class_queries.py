@@ -83,7 +83,15 @@ class Prompt:
         -------
         Prompt
             One ``TextQuery`` per phrase.
+
+        Raises
+        ------
+        TypeError
+            If the phrases of a class are one string, whose characters would become phrases.
         """
+        for class_name, texts in class_texts.items():
+            if isinstance(texts, str):
+                raise TypeError(f"the phrases of {class_name!r} must be a sequence of strings. got {texts!r}")
         return cls({class_name: tuple(TextQuery(text) for text in texts) for class_name, texts in class_texts.items()})
 
     @classmethod
@@ -100,7 +108,19 @@ class Prompt:
         -------
         Prompt
             One ``TextQuery`` per class, reading the class name.
+
+        Raises
+        ------
+        TypeError
+            If ``class_names`` is one string, whose characters would become classes.
+        ValueError
+            If there is no class, or a class name is blank or duplicated.
         """
+        if isinstance(class_names, str):
+            raise TypeError(f"class_names must be a sequence of strings. got the string {class_names!r}")
+        # Building the mapping would drop a repeated name and shift the ids of the classes after it.
+        if len(set(class_names)) != len(class_names):
+            raise ValueError(f"class names must be unique. got {list(class_names)}")
         return cls.from_texts({class_name: (class_name,) for class_name in class_names})
 
     @property
