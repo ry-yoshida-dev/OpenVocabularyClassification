@@ -11,6 +11,7 @@ classifier:
       is_local_included: false
       is_layer_normalized: true
       is_patch_mean_embedded: false
+    is_box_shown_whole: true
     execution:
       device: auto
       precision: float32
