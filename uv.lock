@@ -1266,11 +1266,11 @@ wheels = [
 
 [[package]]
 name = "license-kit"
-version = "0.4.0"
+version = "0.5.0"
 source = { registry = "https://ry-yoshida-dev.github.io/python-index/simple/" }
-sdist = { url = "https://github.com/ry-yoshida-dev/License/releases/download/v0.4.0/license_kit-0.4.0.tar.gz", hash = "sha256:f6de16930c9812eee655852e6d0ff0058426f43fa45a5b11bca86717ae24ec4c" }
+sdist = { url = "https://github.com/ry-yoshida-dev/License/releases/download/v0.5.0/license_kit-0.5.0.tar.gz", hash = "sha256:9fd43e0b5f2251faef5259cc7a7b4e8571a48de23573bf9aad80efe2b34fc5c9" }
 wheels = [
-    { url = "https://github.com/ry-yoshida-dev/License/releases/download/v0.4.0/license_kit-0.4.0-py3-none-any.whl", hash = "sha256:25f63b73eb62e4496016b8791be11a91dcb4910562f21f45cba7a561c19c8a43" },
+    { url = "https://github.com/ry-yoshida-dev/License/releases/download/v0.5.0/license_kit-0.5.0-py3-none-any.whl", hash = "sha256:1335bf504c130298aaab1f4bdeb87039af2b3c42e165b8b415698d79455f8dda" },
 ]
 
 [[package]]
