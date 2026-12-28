@@ -17,10 +17,10 @@ Thread-safe prompt embeddings cached per sentence (a text query filled into one 
 ```python
 query_embedder = QueryEmbedder(
     embed_sentences=embed_sentences,
-    embed_references=embed_references,
+    embed_references=embed_references,  # takes the references and whether they are letterboxed
     sentence_cache_capacity=16384,
 )
 templates = TextTemplates(("a photo of a {}.",))
-prompt_embeddings = query_embedder.embed(EmbeddingLayout(prompt, templates, PromptAggregation()))
+prompt_embeddings = query_embedder.embed(EmbeddingLayout(prompt, templates, PromptAggregation()), is_letterboxed=True)
 text_embeddings = query_embedder.embed_texts(["dog", "a red car"], templates)
 ```

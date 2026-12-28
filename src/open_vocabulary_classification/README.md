@@ -11,7 +11,8 @@ presets of every supported model.
 | --------- | ----------- |
 | [classifier.py](./classifier.py) | `OpenVocabularyClassifier`, which classifies images and embeddings and embeds images, texts and prompts. |
 | [classifier_loader.py](./classifier_loader.py) | `load_classifier`, which loads the classifier of its settings. |
-| [square_padder.py](./square_padder.py) | `SquarePadder`, which pads images to a centered square. |
+| [image_embedder.py](./image_embedder.py) | `ImageEmbedder`, which converts, pads and embeds images and visual references in mini-batches. |
+| [square_padder.py](./square_padder.py) | `SquarePadder`, which pads images to a centered square that the preprocessing of the model shows whole. |
 | [image_tiler.py](./image_tiler.py) | `ImageTiler`, which cuts images into overlapping tiles for finding small objects. |
 | [settings.py](./settings.py) | `ClassifierSettings`: the encoder, as ImageEncoding describes it, and how classes are scored. |
 | [preset_loader.py](./preset_loader.py) | `CLASSIFIER_PRESETS`, which loads the presets of `config/` by `<backend>/<name>`. |

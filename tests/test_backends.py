@@ -1,4 +1,7 @@
+import gc
 import shutil
+import weakref
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from pathlib import Path
 from typing import cast
@@ -7,15 +10,17 @@ import numpy as np
 import pytest
 import torch
 from array_type import Float64Array
-from image_encoding import EncoderBackend, EncoderLoader, ImageEncoder
-from inference_engine import Device, Precision, RuntimeSettings
+from image_encoding import EncoderBackend, EncoderLoader, EncoderSettings, ImageEncoder
+from inference_engine import Device, Precision, RuntimeSettings, TorchModelRuntime
 from PIL import Image
 from settings_builder import classifier_settings
 from transformers import (
     AutoModel,
     AutoProcessor,
     BatchEncoding,
+    CLIPImageProcessor,
     CLIPModel,
+    CLIPProcessor,
     MetaClip2Model,
     ProcessorMixin,
     Siglip2Model,
@@ -305,3 +310,56 @@ def test_weights_without_safetensors_are_read(checkpoint_directory: Path, tmp_pa
         build_classifier(tmp_path, "clip").embed_images(IMAGES),
         build_classifier(checkpoint_directory, "clip").embed_images(IMAGES),
     )
+
+
+def test_a_raised_batch_size_reaches_the_model(checkpoint_directory: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    classifier: OpenVocabularyClassifier = build_classifier(checkpoint_directory, "clip", batch_size=1)
+    expected: Float64Array = classifier.embed_images(IMAGES)
+    batch_sizes: list[int] = []
+    run_tensors: Callable[[TorchModelRuntime, Mapping[str, torch.Tensor]], dict[str, torch.Tensor]] = (
+        TorchModelRuntime.run_tensors
+    )
+
+    def recorded(runtime: TorchModelRuntime, inputs: Mapping[str, torch.Tensor]) -> dict[str, torch.Tensor]:
+        batch_sizes.append(len(inputs["pixel_values"]))
+        return run_tensors(runtime, inputs)
+
+    monkeypatch.setattr(TorchModelRuntime, "run_tensors", recorded)
+    encoder: EncoderSettings = classifier.settings.encoder
+    classifier.settings = replace(
+        classifier.settings, encoder=replace(encoder, execution=replace(encoder.execution, batch_size=3))
+    )
+    np.testing.assert_allclose(classifier.embed_images(IMAGES), expected, atol=1e-5)
+    assert batch_sizes == [3]
+
+
+def test_the_model_is_freed_with_its_classifier(checkpoint_directory: Path) -> None:
+    settings: ClassifierSettings = classifier_settings(EncoderBackend.CLIP, checkpoint_directory / "clip")
+    encoder: ImageEncoder = EncoderLoader.load(settings.encoder)
+    classifier: OpenVocabularyClassifier = OpenVocabularyClassifier(settings, encoder)
+    classifier.classify(IMAGES[0], Prompt({"image": (VisualQuery((VisualReference(IMAGES[1]),)),)}))
+    alive: weakref.ref[ImageEncoder] = weakref.ref(encoder)
+    gc.collect()
+    gc.disable()
+    try:
+        del classifier, encoder
+        assert alive() is None
+    finally:
+        gc.enable()
+
+
+def test_letterbox_shows_images_whole_through_a_smaller_center_crop(checkpoint_directory: Path, tmp_path: Path) -> None:
+    shutil.copytree(checkpoint_directory / "clip", tmp_path / "clip")
+    image_processor: CLIPImageProcessor = CLIPImageProcessor(
+        size={"shortest_edge": 64}, crop_size={"height": 32, "width": 32}
+    )
+    tokenizer: object = load_reference_model(checkpoint_directory, "clip")[1].tokenizer
+    CLIPProcessor(image_processor=image_processor, tokenizer=tokenizer).save_pretrained(tmp_path / "clip")
+    # The loader looks for the file transformers wrote before version 5.
+    image_processor.save_pretrained(tmp_path / "clip")
+    classifier: OpenVocabularyClassifier = build_classifier(tmp_path, "clip", is_letterboxed=True)
+    for size in ((90, 30), (40, 40)):
+        image: Image.Image = Image.new("RGB", size, (120, 120, 120))
+        marked: Image.Image = image.copy()
+        marked.paste((255, 0, 0), (0, 0, 9, size[1]))
+        assert not np.allclose(classifier.embed_image(image), classifier.embed_image(marked), atol=1e-3)

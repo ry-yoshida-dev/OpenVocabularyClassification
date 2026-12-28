@@ -14,8 +14,8 @@ Unit tests that run without downloading model weights. Tests marked `pretrained`
 | [test_pretrained.py](./test_pretrained.py) | Backends with real weights. |
 | [test_cli.py](./test_cli.py) | Command-line prompt parsing, images read from files and directories, text and JSON lines output, aggregation steps, preset listing, argument errors and the ONNX runtime. |
 | [test_image_tiler.py](./test_image_tiler.py) | Tile sizes, overlap, order and validation. |
-| [test_square_padder.py](./test_square_padder.py) | Centered square padding, square images unchanged and fill color validation. |
-| [test_classifier.py](./test_classifier.py) | Shared classifier behavior: batching, streaming, tiling, image conversion and scoring. |
+| [test_square_padder.py](./test_square_padder.py) | Centered square padding, room for a center crop, long images, square images unchanged and validation. |
+| [test_classifier.py](./test_classifier.py) | Shared classifier behavior: batching, streaming, tiling, image conversion, replaced settings and scoring. |
 | [test_classification_result.py](./test_classification_result.py) | `ClassificationResult`, aggregation steps and scores. |
 | [test_query_embedder.py](./test_query_embedder.py) | `QueryEmbedder` caching and assembly. |
 | [test_least_recently_used.py](./test_least_recently_used.py) | Bounded mapping eviction order, refresh on access and capacity validation. |
