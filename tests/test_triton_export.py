@@ -8,7 +8,7 @@ import pytest
 from image_encoding import EncoderBackend, EncoderExporter
 from inference_engine import (
     Device,
-    ExportManifest,
+    ExportedModels,
     OnnxExportSettings,
     Precision,
     RuntimeKind,
@@ -21,10 +21,10 @@ from PIL import Image
 from settings_builder import classifier_settings, running
 
 from open_vocabulary_classification import (
-    ClassifierLoader,
     ClassifierSettings,
     OpenVocabularyClassifier,
     Prompt,
+    load_classifier,
 )
 from open_vocabulary_classification.cli import ClassifyCommand
 
@@ -39,7 +39,7 @@ URL: str = "triton.test:8001"
 
 def serve(monkeypatch: pytest.MonkeyPatch, export_directory: Path, protocol: TritonProtocol) -> InProcessTritonServer:
     server: InProcessTritonServer = InProcessTritonServer(
-        export_directory / ExportManifest.TRITON_REPOSITORY_DIRECTORY, protocol, URL
+        export_directory / ExportedModels.TRITON_REPOSITORY_DIRECTORY, protocol, URL
     )
     monkeypatch.setitem(sys.modules, protocol.client_module, server.client_module())
     return server
@@ -70,7 +70,7 @@ def triton_export(checkpoint_directory: Path, tmp_path_factory: pytest.TempPathF
 
 
 def test_export_writes_a_model_repository_and_the_client_files(triton_export: Path) -> None:
-    repository: Path = triton_export / ExportManifest.TRITON_REPOSITORY_DIRECTORY
+    repository: Path = triton_export / ExportedModels.TRITON_REPOSITORY_DIRECTORY
     assert sorted(path.name for path in repository.iterdir()) == ["siglip_image_encoder", "siglip_text_encoder"]
     for model_name in ("siglip_image_encoder", "siglip_text_encoder"):
         assert sorted(path.name for path in (repository / model_name / "1").iterdir()) == [
@@ -89,8 +89,8 @@ def test_triton_classifier_matches_the_pytorch_classifier(
 ) -> None:
     server: InProcessTritonServer = serve(monkeypatch, triton_export, protocol)
     settings: ClassifierSettings = torch_settings(checkpoint_directory)
-    expected: OpenVocabularyClassifier = ClassifierLoader.load(settings)
-    classifier: OpenVocabularyClassifier = ClassifierLoader.load(triton_settings(settings, triton_export, protocol))
+    expected: OpenVocabularyClassifier = load_classifier(settings)
+    classifier: OpenVocabularyClassifier = load_classifier(triton_settings(settings, triton_export, protocol))
     np.testing.assert_allclose(classifier.embed_images(IMAGES), expected.embed_images(IMAGES), atol=1e-5)
     np.testing.assert_allclose(classifier.embed_texts(CLASS_NAMES), expected.embed_texts(CLASS_NAMES), atol=1e-5)
     prompt: Prompt = Prompt.from_class_names(CLASS_NAMES)
@@ -112,7 +112,7 @@ def test_export_takes_a_prefix_and_serving_options(checkpoint_directory: Path, t
         ),
     )
     config: str = (
-        tmp_path / ExportManifest.TRITON_REPOSITORY_DIRECTORY / "classifier_image_encoder" / "config.pbtxt"
+        tmp_path / ExportedModels.TRITON_REPOSITORY_DIRECTORY / "classifier_image_encoder" / "config.pbtxt"
     ).read_text(encoding="utf-8")
     assert "max_batch_size: 8" in config
     assert 'value: "FP16"' in config
@@ -134,13 +134,11 @@ def test_exports_load_with_their_own_runtime_only(
 ) -> None:
     settings: ClassifierSettings = torch_settings(checkpoint_directory)
     with pytest.raises(ValueError, match="runtime triton, not onnx"):
-        ClassifierLoader.load(
-            running(settings, RuntimeSettings(device=Device.CPU, runtime=RuntimeKind.ONNX), triton_export)
-        )
+        load_classifier(running(settings, RuntimeSettings(device=Device.CPU, runtime=RuntimeKind.ONNX), triton_export))
     EncoderExporter().export(settings.encoder, tmp_path)
     serve(monkeypatch, tmp_path, TritonProtocol.HTTP)
     with pytest.raises(ValueError, match="runtime onnx, not triton"):
-        ClassifierLoader.load(triton_settings(settings, tmp_path, TritonProtocol.HTTP))
+        load_classifier(triton_settings(settings, tmp_path, TritonProtocol.HTTP))
 
 
 def classify(arguments: list[str]) -> list[tuple[str, float]]:

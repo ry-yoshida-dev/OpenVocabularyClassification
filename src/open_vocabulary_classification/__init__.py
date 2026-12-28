@@ -10,9 +10,9 @@ from .aggregation import (
     PromptAggregation,
 )
 from .classifier import OpenVocabularyClassifier
-from .classifier_loader import ClassifierLoader
+from .classifier_loader import load_classifier
 from .image_tiler import ImageTiler
-from .presets import CLASSIFIER_PRESETS
+from .preset_loader import CLASSIFIER_PRESETS
 from .prompt import (
     EmbeddingLayout,
     EntryLabel,
@@ -38,7 +38,6 @@ __all__ = [
     "Classification",
     "ClassificationRecord",
     "ClassificationResult",
-    "ClassifierLoader",
     "ClassifierSettings",
     "EmbeddingLayout",
     "EntryLabel",
@@ -54,4 +53,5 @@ __all__ = [
     "TextTemplates",
     "VisualQuery",
     "VisualReference",
+    "load_classifier",
 ]

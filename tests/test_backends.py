@@ -25,7 +25,6 @@ from transformers.modeling_outputs import BaseModelOutputWithPooling
 
 from open_vocabulary_classification import (
     ClassificationResult,
-    ClassifierLoader,
     ClassifierSettings,
     ImageTiler,
     OpenVocabularyClassifier,
@@ -33,6 +32,7 @@ from open_vocabulary_classification import (
     SquarePadder,
     VisualQuery,
     VisualReference,
+    load_classifier,
 )
 
 type DualEncoderModel = CLIPModel | MetaClip2Model | SiglipModel | Siglip2Model
@@ -60,7 +60,7 @@ def build_classifier(
     is_letterboxed: bool = False,
 ) -> OpenVocabularyClassifier:
     backend: EncoderBackend = BACKENDS[name]
-    return ClassifierLoader.load(
+    return load_classifier(
         classifier_settings(
             backend,
             checkpoint_directory / name,
@@ -99,10 +99,10 @@ def pooled_output(outputs: object) -> torch.Tensor:
 def test_checkpoint_of_another_family_is_rejected(checkpoint_directory: Path) -> None:
     clip: ClassifierSettings = classifier_settings(EncoderBackend.CLIP, checkpoint_directory / "siglip")
     with pytest.raises(ValueError, match="siglip"):
-        ClassifierLoader.load(clip)
+        load_classifier(clip)
     siglip: ClassifierSettings = classifier_settings(EncoderBackend.SIGLIP, checkpoint_directory / "metaclip_2")
     with pytest.raises(ValueError, match="metaclip_2"):
-        ClassifierLoader.load(siglip)
+        load_classifier(siglip)
 
 
 @pytest.mark.parametrize("name", list(BACKENDS))
@@ -157,7 +157,7 @@ def test_clip_patch_mean_projects_the_mean_of_normalized_patch_tokens(checkpoint
 def test_clip_without_image_processor_is_preprocessed_as_openai_clip(checkpoint_directory: Path) -> None:
     weights_path: Path = checkpoint_directory / "clip_without_image_processor"
     assert not (weights_path / "preprocessor_config.json").exists()
-    classifier: OpenVocabularyClassifier = ClassifierLoader.load(
+    classifier: OpenVocabularyClassifier = load_classifier(
         classifier_settings(EncoderBackend.CLIP, weights_path, is_letterboxed=False)
     )
     reference: OpenVocabularyClassifier = build_classifier(checkpoint_directory, "clip")
@@ -246,7 +246,7 @@ def test_tiling_never_lowers_the_whole_image_logits(checkpoint_directory: Path, 
 @pytest.mark.parametrize("name", list(BACKENDS))
 def test_bfloat16_embeddings_stay_close_to_float32(checkpoint_directory: Path, name: str) -> None:
     backend: EncoderBackend = BACKENDS[name]
-    classifier: OpenVocabularyClassifier = ClassifierLoader.load(
+    classifier: OpenVocabularyClassifier = load_classifier(
         classifier_settings(
             backend,
             checkpoint_directory / name,

@@ -28,9 +28,9 @@ uv pip install "open-vocabulary-classification[onnx,triton]" --extra-index-url h
 Load a packaged preset (or any YAML file in the same format with `CLASSIFIER_PRESETS.load_file`), then run any model with the same code:
 
 ```python
-from open_vocabulary_classification import CLASSIFIER_PRESETS, ClassifierLoader, Prompt
+from open_vocabulary_classification import CLASSIFIER_PRESETS, Prompt, load_classifier
 
-classifier = ClassifierLoader.load(CLASSIFIER_PRESETS.load("siglip/v2_base_patch16_naflex"))
+classifier = load_classifier(CLASSIFIER_PRESETS.load("siglip/v2_base_patch16_naflex"))
 
 results = classifier.classify_images(images, Prompt.from_class_names(("cat", "dog", "bus")))
 for classification in results[0].top_k(3):
@@ -77,7 +77,7 @@ exported = replace(
     weights=WeightsSettings(name="exports/clip_b16"),
     execution=RuntimeSettings(runtime=RuntimeKind.ONNX),
 )
-classifier = ClassifierLoader.load(replace(settings, encoder=exported))
+classifier = load_classifier(replace(settings, encoder=exported))
 
 # TensorRT through ONNX Runtime, falling back to CUDA and the CPU, with FP16 kernels and cached engines
 execution = RuntimeSettings(
@@ -125,7 +125,7 @@ use = IntendedUse(
     is_offered_over_network=False,
 )
 downloader = ModelDownloader(use_policy=UsePolicy(intended_use=use))
-ClassifierLoader.load(CLASSIFIER_PRESETS.load("clip/metaclip_vit_b16"), downloader)  # raises: CC-BY-NC-4.0
+load_classifier(CLASSIFIER_PRESETS.load("clip/metaclip_vit_b16"), downloader)  # raises: CC-BY-NC-4.0
 ```
 
 From the command line:

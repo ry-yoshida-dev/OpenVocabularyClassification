@@ -9,7 +9,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-21T00:29:36.908084Z"
+exclude-newer = "2026-12-21T04:47:03.752659Z"
 exclude-newer-span = "P7D"
 
 [options.exclude-newer-package]
@@ -1022,7 +1022,7 @@ wheels = [
 
 [[package]]
 name = "image-encoding"
-version = "0.2.0"
+version = "0.3.0"
 source = { registry = "https://ry-yoshida-dev.github.io/python-index/simple/" }
 dependencies = [
     { name = "array-type" },
@@ -1044,9 +1044,9 @@ dependencies = [
     { name = "torchvision" },
     { name = "transformers" },
 ]
-sdist = { url = "https://github.com/ry-yoshida-dev/ImageEncoding/releases/download/v0.2.0/image_encoding-0.2.0.tar.gz", hash = "sha256:b6fd175ad36e71e7c718246d61f2bc7f790169190d3e5b9363be47f9f45643bc" }
+sdist = { url = "https://github.com/ry-yoshida-dev/ImageEncoding/releases/download/v0.3.0/image_encoding-0.3.0.tar.gz", hash = "sha256:a4042a7f196834a1906496dcfd18c1c3bc2af82756f9175ec5a069d4833857c0" }
 wheels = [
-    { url = "https://github.com/ry-yoshida-dev/ImageEncoding/releases/download/v0.2.0/image_encoding-0.2.0-py3-none-any.whl", hash = "sha256:3fb498b051e39d532ce83593fe6cc30c5eb30b73746ca38e8e501f2af5dc37ea" },
+    { url = "https://github.com/ry-yoshida-dev/ImageEncoding/releases/download/v0.3.0/image_encoding-0.3.0-py3-none-any.whl", hash = "sha256:968812b34c5a15e7c2ed920bf498127bf1169272e9cf2efe2cba47a7e3c1fcd1" },
 ]
 
 [package.optional-dependencies]
@@ -1059,7 +1059,7 @@ triton = [
 
 [[package]]
 name = "inference-engine"
-version = "0.5.0"
+version = "0.6.0"
 source = { registry = "https://ry-yoshida-dev.github.io/python-index/simple/" }
 dependencies = [
     { name = "array-utility" },
@@ -1067,9 +1067,9 @@ dependencies = [
     { name = "numpy" },
     { name = "torch" },
 ]
-sdist = { url = "https://github.com/ry-yoshida-dev/InferenceEngine/releases/download/v0.5.0/inference_engine-0.5.0.tar.gz", hash = "sha256:ea7d4d4764bce2cf791183ad060049fce20873bdb922d72f049d31a63e849bd4" }
+sdist = { url = "https://github.com/ry-yoshida-dev/InferenceEngine/releases/download/v0.6.0/inference_engine-0.6.0.tar.gz", hash = "sha256:f99ccf452d81ba7e91cf590664d60e2c1862a3476a98e85b5881e179f63d3729" }
 wheels = [
-    { url = "https://github.com/ry-yoshida-dev/InferenceEngine/releases/download/v0.5.0/inference_engine-0.5.0-py3-none-any.whl", hash = "sha256:4e310c729dc930ddd76eb0ca93787b386aa4b5fdf26a4e9abbb70bba719b2957" },
+    { url = "https://github.com/ry-yoshida-dev/InferenceEngine/releases/download/v0.6.0/inference_engine-0.6.0-py3-none-any.whl", hash = "sha256:4d5caa2599b1541406628ee305fb8d438e2879492fb3bac59f87bd06fd8daad4" },
 ]
 
 [package.optional-dependencies]
@@ -2091,10 +2091,10 @@ requires-dist = [
     { name = "dataclass-initializer", marker = "extra == 'dev'", specifier = ">=0.2.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
     { name = "dictconfig-handler", specifier = ">=0.3.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
     { name = "image-container", specifier = ">=0.5.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
-    { name = "image-encoding", specifier = ">=0.2.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
-    { name = "image-encoding", extras = ["onnx"], marker = "extra == 'onnx'", specifier = ">=0.2.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
-    { name = "image-encoding", extras = ["triton"], marker = "extra == 'triton'", specifier = ">=0.2.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
-    { name = "inference-engine", specifier = ">=0.5.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
+    { name = "image-encoding", specifier = ">=0.3.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
+    { name = "image-encoding", extras = ["onnx"], marker = "extra == 'onnx'", specifier = ">=0.3.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
+    { name = "image-encoding", extras = ["triton"], marker = "extra == 'triton'", specifier = ">=0.3.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
+    { name = "inference-engine", specifier = ">=0.6.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
     { name = "model-downloader", specifier = ">=0.5.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
     { name = "mypy", marker = "extra == 'dev'" },
     { name = "numpy" },

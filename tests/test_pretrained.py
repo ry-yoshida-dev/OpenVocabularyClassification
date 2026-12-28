@@ -13,9 +13,9 @@ from transformers.modeling_outputs import BaseModelOutputWithPooling
 
 from open_vocabulary_classification import (
     ClassificationResult,
-    ClassifierLoader,
     OpenVocabularyClassifier,
     Prompt,
+    load_classifier,
 )
 
 pytestmark: pytest.MarkDecorator = pytest.mark.pretrained
@@ -45,7 +45,7 @@ def weights_path(request: pytest.FixtureRequest) -> str:
 
 @pytest.fixture(scope="module")
 def classifier(weights_path: str) -> OpenVocabularyClassifier:
-    return ClassifierLoader.load(classifier_settings(CHECKPOINTS[weights_path], weights_path, is_letterboxed=False))
+    return load_classifier(classifier_settings(CHECKPOINTS[weights_path], weights_path, is_letterboxed=False))
 
 
 type DualEncoderModel = CLIPModel | SiglipModel | Siglip2Model
