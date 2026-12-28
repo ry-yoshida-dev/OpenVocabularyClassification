@@ -15,13 +15,13 @@ from settings_builder import classifier_settings, running
 
 from open_vocabulary_classification import (
     ClassificationResult,
-    ClassifierLoader,
     ClassifierSettings,
     OpenVocabularyClassifier,
     Prompt,
     TextQuery,
     VisualQuery,
     VisualReference,
+    load_classifier,
 )
 
 RANDOM: np.random.Generator = np.random.default_rng(1)
@@ -82,8 +82,8 @@ def test_onnx_classifier_matches_the_pytorch_classifier(
     is_patch_mean_embedded: bool,
 ) -> None:
     settings: ClassifierSettings = torch_settings(checkpoint_directory, name, is_patch_mean_embedded)
-    expected: OpenVocabularyClassifier = ClassifierLoader.load(settings)
-    classifier: OpenVocabularyClassifier = ClassifierLoader.load(
+    expected: OpenVocabularyClassifier = load_classifier(settings)
+    classifier: OpenVocabularyClassifier = load_classifier(
         onnx_settings(settings, exports[name, is_patch_mean_embedded])
     )
     assert type(classifier) is type(expected)
@@ -100,10 +100,10 @@ def test_onnx_classifier_embeds_visual_queries(
     checkpoint_directory: Path, exports: dict[tuple[str, bool], Path]
 ) -> None:
     settings: ClassifierSettings = torch_settings(checkpoint_directory, "siglip", False)
-    classifier: OpenVocabularyClassifier = ClassifierLoader.load(onnx_settings(settings, exports["siglip", False]))
+    classifier: OpenVocabularyClassifier = load_classifier(onnx_settings(settings, exports["siglip", False]))
     prompt: Prompt = Prompt({"first": (VisualQuery((VisualReference(IMAGES[0]),)),), "text": (TextQuery("dog"),)})
     np.testing.assert_allclose(
-        classifier.embed_prompt(prompt), ClassifierLoader.load(settings).embed_prompt(prompt), atol=1e-5
+        classifier.embed_prompt(prompt), load_classifier(settings).embed_prompt(prompt), atol=1e-5
     )
 
 
@@ -126,7 +126,7 @@ def test_another_pooling_than_the_export_raises(
 ) -> None:
     settings: ClassifierSettings = torch_settings(checkpoint_directory, "clip", True)
     with pytest.raises(ValueError, match="export the weights again"):
-        ClassifierLoader.load(onnx_settings(settings, exports["clip", False]))
+        load_classifier(onnx_settings(settings, exports["clip", False]))
 
 
 def test_another_backend_than_the_export_raises(
@@ -134,18 +134,18 @@ def test_another_backend_than_the_export_raises(
 ) -> None:
     settings: ClassifierSettings = torch_settings(checkpoint_directory, "siglip", False)
     with pytest.raises(ValueError, match="exported with backend clip"):
-        ClassifierLoader.load(onnx_settings(settings, exports["clip", False]))
+        load_classifier(onnx_settings(settings, exports["clip", False]))
 
 
 def test_directory_without_export_raises(checkpoint_directory: Path, tmp_path: Path) -> None:
     settings: ClassifierSettings = torch_settings(checkpoint_directory, "clip", False)
     with pytest.raises(FileNotFoundError, match="no image encoder export"):
-        ClassifierLoader.load(onnx_settings(settings, tmp_path))
+        load_classifier(onnx_settings(settings, tmp_path))
 
 
 def test_onnx_accelerator_runs_the_graphs(checkpoint_directory: Path, exports: dict[tuple[str, bool], Path]) -> None:
     settings: ClassifierSettings = torch_settings(checkpoint_directory, "clip", False)
-    classifier: OpenVocabularyClassifier = ClassifierLoader.load(
+    classifier: OpenVocabularyClassifier = load_classifier(
         running(
             settings,
             RuntimeSettings(
@@ -157,5 +157,5 @@ def test_onnx_accelerator_runs_the_graphs(checkpoint_directory: Path, exports: d
         )
     )
     np.testing.assert_allclose(
-        classifier.embed_texts(CLASS_NAMES), ClassifierLoader.load(settings).embed_texts(CLASS_NAMES), atol=1e-5
+        classifier.embed_texts(CLASS_NAMES), load_classifier(settings).embed_texts(CLASS_NAMES), atol=1e-5
     )

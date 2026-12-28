@@ -12,12 +12,12 @@ from settings_builder import classifier_settings
 from open_vocabulary_classification import (
     CLASSIFIER_PRESETS,
     ClassificationResult,
-    ClassifierLoader,
     ClassifierSettings,
     OpenVocabularyClassifier,
     Prompt,
     TextQuery,
     VisualQuery,
+    load_classifier,
 )
 from open_vocabulary_classification.cli import ClassifyCommand
 
@@ -102,7 +102,7 @@ def test_files_are_classified_like_their_images(checkpoint_directory: Path, imag
     transparent: Image.Image = Image.new("RGBA", (20, 20), (200, 30, 40, 90))
     arguments: list[str] = [*siglip_arguments(checkpoint_directory), "--classes", "cat", "dog", "--top-k", "2"]
     settings: ClassifierSettings = classifier_settings(EncoderBackend.SIGLIP, checkpoint_directory / "siglip")
-    classifier: OpenVocabularyClassifier = ClassifierLoader.load(settings)
+    classifier: OpenVocabularyClassifier = load_classifier(settings)
     for name, image in (("depth.png", depth), ("transparent.png", transparent)):
         path: Path = image_directory / name
         image.save(path)

@@ -10,11 +10,11 @@ presets of every supported model.
 | Component | Description |
 | --------- | ----------- |
 | [classifier.py](./classifier.py) | `OpenVocabularyClassifier`, which classifies images and embeddings and embeds images, texts and prompts. |
-| [classifier_loader.py](./classifier_loader.py) | `ClassifierLoader`, which loads the classifier of its settings. |
+| [classifier_loader.py](./classifier_loader.py) | `load_classifier`, which loads the classifier of its settings. |
 | [square_padder.py](./square_padder.py) | `SquarePadder`, which pads images to a centered square. |
 | [image_tiler.py](./image_tiler.py) | `ImageTiler`, which cuts images into overlapping tiles for finding small objects. |
 | [settings.py](./settings.py) | `ClassifierSettings`: the encoder, as ImageEncoding describes it, and how classes are scored. |
-| [presets.py](./presets.py) | `CLASSIFIER_PRESETS`, the YAML presets by `<backend>/<name>`. |
+| [preset_loader.py](./preset_loader.py) | `CLASSIFIER_PRESETS`, which loads the presets of `config/` by `<backend>/<name>`. |
 | [aggregation/](./aggregation/README.md) | `PromptAggregation`, the steps merging the embeddings of a class. |
 | [prompt/](./prompt/README.md) | `Prompt`, its query types, and text templates. |
 | [scoring/](./scoring/README.md) | From the logits of the prompt embeddings to class scores. |
@@ -26,7 +26,7 @@ presets of every supported model.
 ## Examples
 
 ```python
-classifier = ClassifierLoader.load(CLASSIFIER_PRESETS.load("clip/openai_vit_b16"))
+classifier = load_classifier(CLASSIFIER_PRESETS.load("clip/openai_vit_b16"))
 
 result = classifier.classify(image, Prompt.from_class_names(("cat", "dog")))
 tiled_results = classifier.classify_images(images, prompt, ImageTiler(grid_size=3))

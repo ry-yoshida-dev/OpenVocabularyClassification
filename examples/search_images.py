@@ -21,9 +21,9 @@ from image_container import HighBitDepth, ImageFormat, ImageIterator
 from open_vocabulary_classification import (
     CLASSIFIER_PRESETS,
     ClassificationResult,
-    ClassifierLoader,
     OpenVocabularyClassifier,
     Prompt,
+    load_classifier,
 )
 
 
@@ -122,7 +122,7 @@ def main() -> None:
     parser.add_argument("--top-k", type=int, default=5)
     arguments: argparse.Namespace = parser.parse_args()
 
-    classifier: OpenVocabularyClassifier = ClassifierLoader.load(CLASSIFIER_PRESETS.load(arguments.preset))
+    classifier: OpenVocabularyClassifier = load_classifier(CLASSIFIER_PRESETS.load(arguments.preset))
     image_search: ImageSearch = ImageSearch.of_directory(classifier, arguments.image_directory)
     prompts: tuple[Prompt, ...] = (
         Prompt.from_class_names(("indoor scene", "outdoor scene")),

@@ -10,7 +10,7 @@ from .scoring import ScoreActivation
 @dataclass(frozen=True, kw_only=True)
 class ClassifierSettings:
     """
-    Everything ``ClassifierLoader`` needs to load and run a classifier: the ``classifier`` section of a configuration.
+    Everything ``load_classifier`` needs to load and run a classifier: the ``classifier`` section of a configuration.
 
     Attributes
     ----------

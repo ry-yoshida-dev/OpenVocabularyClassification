@@ -22,9 +22,9 @@ from model_downloader import WeightsSettings
 
 from ..aggregation import AggregationMethod, AggregationStep, AggregationTiming, AggregationUnit, PromptAggregation
 from ..classifier import OpenVocabularyClassifier
-from ..classifier_loader import ClassifierLoader
+from ..classifier_loader import load_classifier
 from ..image_tiler import ImageTiler
-from ..presets import CLASSIFIER_PRESETS
+from ..preset_loader import CLASSIFIER_PRESETS
 from ..prompt import Prompt, PromptQuery, TextQuery, VisualQuery, VisualReference
 from ..results import Classification, ClassificationRecord
 from ..settings import ClassifierSettings
@@ -101,7 +101,7 @@ class ClassifyCommand:
             settings: ClassifierSettings = cls._settings(parser, namespace)
         except (OSError, KeyError, TypeError, ValueError) as error:
             parser.error(str(error.args[0]) if error.args else repr(error))
-        classifier: OpenVocabularyClassifier = ClassifierLoader.load(settings)
+        classifier: OpenVocabularyClassifier = load_classifier(settings)
         output_format: OutputFormat = namespace.format
         for result in classifier.iter_classify_images((image.to_PIL() for image in images), prompt, tiler):
             classifications: tuple[Classification, ...] = (

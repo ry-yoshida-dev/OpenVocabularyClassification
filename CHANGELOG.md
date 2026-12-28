@@ -6,9 +6,18 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-28
+
+Needs InferenceEngine 0.6.0 and ImageEncoding 0.3.0.
+
 ### Changed
 
-- Needs ImageEncoding 0.3.0 and InferenceEngine 0.6.0, whose records of an export are named after the models they hold.
+- **Breaking:** classifiers are loaded by a function, and the presets module says what it does.
+
+  | Before | After |
+  | ------ | ----- |
+  | `ClassifierLoader.load(settings, model_downloader)` | `load_classifier(settings, model_downloader)` |
+  | `presets.CLASSIFIER_PRESETS` | `preset_loader.CLASSIFIER_PRESETS`, still importable from `open_vocabulary_classification` |
 
 ## [0.2.0] - 2026-12-28
 

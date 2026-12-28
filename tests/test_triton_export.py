@@ -21,10 +21,10 @@ from PIL import Image
 from settings_builder import classifier_settings, running
 
 from open_vocabulary_classification import (
-    ClassifierLoader,
     ClassifierSettings,
     OpenVocabularyClassifier,
     Prompt,
+    load_classifier,
 )
 from open_vocabulary_classification.cli import ClassifyCommand
 
@@ -89,8 +89,8 @@ def test_triton_classifier_matches_the_pytorch_classifier(
 ) -> None:
     server: InProcessTritonServer = serve(monkeypatch, triton_export, protocol)
     settings: ClassifierSettings = torch_settings(checkpoint_directory)
-    expected: OpenVocabularyClassifier = ClassifierLoader.load(settings)
-    classifier: OpenVocabularyClassifier = ClassifierLoader.load(triton_settings(settings, triton_export, protocol))
+    expected: OpenVocabularyClassifier = load_classifier(settings)
+    classifier: OpenVocabularyClassifier = load_classifier(triton_settings(settings, triton_export, protocol))
     np.testing.assert_allclose(classifier.embed_images(IMAGES), expected.embed_images(IMAGES), atol=1e-5)
     np.testing.assert_allclose(classifier.embed_texts(CLASS_NAMES), expected.embed_texts(CLASS_NAMES), atol=1e-5)
     prompt: Prompt = Prompt.from_class_names(CLASS_NAMES)
@@ -134,13 +134,11 @@ def test_exports_load_with_their_own_runtime_only(
 ) -> None:
     settings: ClassifierSettings = torch_settings(checkpoint_directory)
     with pytest.raises(ValueError, match="runtime triton, not onnx"):
-        ClassifierLoader.load(
-            running(settings, RuntimeSettings(device=Device.CPU, runtime=RuntimeKind.ONNX), triton_export)
-        )
+        load_classifier(running(settings, RuntimeSettings(device=Device.CPU, runtime=RuntimeKind.ONNX), triton_export))
     EncoderExporter().export(settings.encoder, tmp_path)
     serve(monkeypatch, tmp_path, TritonProtocol.HTTP)
     with pytest.raises(ValueError, match="runtime onnx, not triton"):
-        ClassifierLoader.load(triton_settings(settings, tmp_path, TritonProtocol.HTTP))
+        load_classifier(triton_settings(settings, tmp_path, TritonProtocol.HTTP))
 
 
 def classify(arguments: list[str]) -> list[tuple[str, float]]:
