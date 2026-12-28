@@ -6,6 +6,8 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-28
+
 Needs InferenceEngine 0.6.0 and ImageEncoding 0.3.0.
 
 ### Changed
