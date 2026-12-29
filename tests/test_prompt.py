@@ -92,6 +92,12 @@ def test_repeated_class_names_raise() -> None:
         Prompt.from_class_names(("dog", "cat", "dog"))
 
 
+def test_class_names_may_come_from_a_generator() -> None:
+    assert Prompt.from_class_names(name for name in ("dog", "cat")).class_names == ("dog", "cat")
+    with pytest.raises(ValueError, match="must be unique"):
+        Prompt.from_class_names(name for name in ("dog", "dog"))
+
+
 def test_one_string_is_not_read_as_several_names_or_phrases() -> None:
     with pytest.raises(TypeError, match="'cat'"):
         Prompt.from_class_names("cat")
