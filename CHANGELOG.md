@@ -8,7 +8,7 @@ All notable changes are recorded here. The format follows
 
 ### Changed
 
-- Needs ImageContainer 0.5.1, InferenceEngine 0.8.0, DictConfigHandler 0.3.1 and ModelDownloader 0.6.0.
+- Needs ImageEncoding 0.6.0, ImageContainer 0.5.1, InferenceEngine 0.8.0, DictConfigHandler 0.3.1 and ModelDownloader 0.6.0.
 - The presets list `fixed_batch_size` of the Core ML settings.
 - **Breaking:** `Prompt.from_class_names` raises `ValueError` for a repeated class name, which it dropped without a word, so
   that the ids of the classes after it no longer matched the names given.

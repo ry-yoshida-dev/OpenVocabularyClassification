@@ -9,7 +9,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-21T23:56:10.548409Z"
+exclude-newer = "2026-12-22T10:34:06.649882Z"
 exclude-newer-span = "P7D"
 
 [options.exclude-newer-package]
@@ -1061,7 +1061,7 @@ wheels = [
 
 [[package]]
 name = "image-container"
-version = "0.5.1"
+version = "0.5.2"
 source = { registry = "https://ry-yoshida-dev.github.io/python-index/simple/" }
 dependencies = [
     { name = "numpy" },
@@ -1070,14 +1070,14 @@ dependencies = [
     { name = "pillow-heif" },
     { name = "torch" },
 ]
-sdist = { url = "https://github.com/ry-yoshida-dev/ImageContainer/releases/download/v0.5.1/image_container-0.5.1.tar.gz", hash = "sha256:4741acdc0d089d20004b95e8a4cbaa164648438626983d3fb14fba506c1170a5" }
+sdist = { url = "https://github.com/ry-yoshida-dev/ImageContainer/releases/download/v0.5.2/image_container-0.5.2.tar.gz", hash = "sha256:5fcf668af5393afaddd0816bd7e5ca989dbe248d4a68052f0826bdd69ad20212" }
 wheels = [
-    { url = "https://github.com/ry-yoshida-dev/ImageContainer/releases/download/v0.5.1/image_container-0.5.1-py3-none-any.whl", hash = "sha256:59bf43f14be3b48ac2628ca39861dfecf57addf6e08a0ced913a9ebd1af6167b" },
+    { url = "https://github.com/ry-yoshida-dev/ImageContainer/releases/download/v0.5.2/image_container-0.5.2-py3-none-any.whl", hash = "sha256:928cfcd001973bc321c02839e3e86550dc1b8eeb247e78861b276034ec0d3d3c" },
 ]
 
 [[package]]
 name = "image-encoding"
-version = "0.5.0"
+version = "0.6.0"
 source = { registry = "https://ry-yoshida-dev.github.io/python-index/simple/" }
 dependencies = [
     { name = "array-type" },
@@ -1101,9 +1101,9 @@ dependencies = [
     { name = "torchvision" },
     { name = "transformers" },
 ]
-sdist = { url = "https://github.com/ry-yoshida-dev/ImageEncoding/releases/download/v0.5.0/image_encoding-0.5.0.tar.gz", hash = "sha256:2d63ebc884fd83291b4a4b5fa2a0cc259e1e57857d66a5dd0d64647678586c7e" }
+sdist = { url = "https://github.com/ry-yoshida-dev/ImageEncoding/releases/download/v0.6.0/image_encoding-0.6.0.tar.gz", hash = "sha256:43022aebcf7a1fa44a621a7999a843ed1d413bfafb19ef613454eb0475b83354" }
 wheels = [
-    { url = "https://github.com/ry-yoshida-dev/ImageEncoding/releases/download/v0.5.0/image_encoding-0.5.0-py3-none-any.whl", hash = "sha256:6d0dc26b5f9b129311da54b83a2c6da600813f2c8b66663fd4b4b4100dd46321" },
+    { url = "https://github.com/ry-yoshida-dev/ImageEncoding/releases/download/v0.6.0/image_encoding-0.6.0-py3-none-any.whl", hash = "sha256:431a110556328d9e71b9f20679146db2fcaa9435acdd53f322d847123e125f9a" },
 ]
 
 [package.optional-dependencies]
@@ -2166,9 +2166,9 @@ requires-dist = [
     { name = "dataclass-initializer", marker = "extra == 'dev'", specifier = ">=0.2.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
     { name = "dictconfig-handler", specifier = ">=0.3.1", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
     { name = "image-container", specifier = ">=0.5.1", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
-    { name = "image-encoding", specifier = ">=0.5.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
-    { name = "image-encoding", extras = ["onnx"], marker = "extra == 'onnx'", specifier = ">=0.5.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
-    { name = "image-encoding", extras = ["triton"], marker = "extra == 'triton'", specifier = ">=0.5.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
+    { name = "image-encoding", specifier = ">=0.6.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
+    { name = "image-encoding", extras = ["onnx"], marker = "extra == 'onnx'", specifier = ">=0.6.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
+    { name = "image-encoding", extras = ["triton"], marker = "extra == 'triton'", specifier = ">=0.6.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
     { name = "inference-engine", specifier = ">=0.8.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
     { name = "model-downloader", specifier = ">=0.6.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
     { name = "mypy", marker = "extra == 'dev'" },
