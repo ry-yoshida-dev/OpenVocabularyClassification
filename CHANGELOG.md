@@ -6,10 +6,10 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
-Needs InferenceEngine 0.7.0.
-
 ### Changed
 
+- Needs ImageContainer 0.5.1, InferenceEngine 0.8.0, DictConfigHandler 0.3.1 and ModelDownloader 0.6.0.
+- The presets list `fixed_batch_size` of the Core ML settings.
 - **Breaking:** `Prompt.from_class_names` raises `ValueError` for a repeated class name, which it dropped without a word, so
   that the ids of the classes after it no longer matched the names given.
 - **Breaking:** `Prompt.from_class_names`, `Prompt.from_texts` and `OpenVocabularyClassifier.embed_texts` raise `TypeError`
@@ -29,7 +29,6 @@ Needs InferenceEngine 0.7.0.
 - Images longer than 4096 pixels are shrunk by a whole factor before they are padded to a square, so their scores change
   slightly.
 - `ImageEmbedder` converts, pads and embeds images, which `OpenVocabularyClassifier` did itself.
-- The presets write out `fixed_batch_size`, the Core ML option InferenceEngine 0.7.0 adds, at its default of null.
 
 ### Fixed
 
