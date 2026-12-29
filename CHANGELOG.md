@@ -6,6 +6,8 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-29
+
 ### Changed
 
 - **Breaking**, since 0.4.0: with `is_letterboxed: false`, CLIP raises `ValueError` for images thousands of times longer than
