@@ -6,6 +6,8 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-29
+
 ### Changed
 
 - Needs ImageEncoding 0.6.0, ImageContainer 0.5.1, InferenceEngine 0.8.0, DictConfigHandler 0.3.1 and ModelDownloader 0.6.0.
