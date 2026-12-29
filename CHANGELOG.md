@@ -6,6 +6,16 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking**, since 0.4.0: with `is_letterboxed: false`, CLIP raises `ValueError` for images thousands of times longer than
+  wide, such as 4000 x 1 pixels, as ImageEncoding 0.6.0 does; resizing them took gigabytes.
+
+### Fixed
+
+- `Prompt.from_class_names` takes generators and other iterables again, which 0.4.0 refused.
+- `classify_images` and `embed_images` read each image of a sequence that loads them on access once; 0.4.0 read them twice.
+
 ## [0.4.0] - 2026-12-29
 
 ### Changed

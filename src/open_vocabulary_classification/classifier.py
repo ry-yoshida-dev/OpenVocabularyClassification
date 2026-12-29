@@ -492,7 +492,9 @@ class OpenVocabularyClassifier:
             raise TypeError("images must be a sequence; the iter_ methods take iterators.")
         if not images:
             raise ValueError("images must contain at least one image.")
-        ImageEmbedder.check_pixels(images)
+        # Another sequence may read an image each time it is asked for one; its images are checked by mini-batch.
+        if isinstance(images, list | tuple):
+            ImageEmbedder.check_pixels(images)
 
     @staticmethod
     def _to_array(embeddings: torch.Tensor) -> Float64Array:

@@ -4,7 +4,7 @@ from collections.abc import Callable, Iterator, Sequence
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
-from typing import cast
+from typing import cast, overload
 
 import numpy as np
 import pytest
@@ -74,6 +74,28 @@ class StubEncoder:
         self.mini_batch_sizes.append(len(images))
         self.images.extend(images)
         return SimpleNamespace(global_feature=torch.tensor([unit_vector(image.width / 10) for image in images]))
+
+
+class LazyImages(Sequence[Image.Image]):
+    """Makes an image each time it is asked for one, as a dataset reads files."""
+
+    def __init__(self, widths: Sequence[int]) -> None:
+        self.widths: Sequence[int] = widths
+        self.read_widths: list[int] = []
+
+    @overload
+    def __getitem__(self, index: int) -> Image.Image: ...
+    @overload
+    def __getitem__(self, index: slice) -> "LazyImages": ...
+    def __getitem__(self, index: int | slice) -> "Image.Image | LazyImages":
+        if isinstance(index, slice):
+            return LazyImages(self.widths[index])
+        width: int = self.widths[index]
+        self.read_widths.append(width)
+        return Image.new("RGB", (width, 8))
+
+    def __len__(self) -> int:
+        return len(self.widths)
 
 
 class StubClassifier(OpenVocabularyClassifier):
@@ -491,6 +513,16 @@ def test_images_without_pixels_are_refused_before_any_image_is_embedded() -> Non
     with pytest.raises(ValueError, match=message):
         classifier.embed_prompt(Prompt({"mug": (VisualQuery(tuple(VisualReference(image) for image in images)),)}))
     assert classifier.encoder.mini_batch_sizes == []
+
+
+def test_images_of_a_lazy_sequence_are_read_once() -> None:
+    classifier: StubClassifier = StubClassifier(build_settings())
+    images: LazyImages = LazyImages((10, 11, 12))
+    assert len(classifier.classify_images(images, PROMPT)) == 3
+    assert classifier.embed_images(images).shape == (3, 2)
+    assert images.read_widths == [10, 11, 12] * 2
+    with pytest.raises(ValueError, match="must have pixels"):
+        classifier.embed_images(LazyImages((10, 0)))
 
 
 def test_one_string_is_not_read_as_several_texts() -> None:
