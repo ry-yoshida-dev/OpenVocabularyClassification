@@ -24,7 +24,7 @@ class ScoreActivation(StrEnum):
     SIGMOID = "sigmoid"
 
     @classmethod
-    def of(cls, backend: EncoderBackend) -> "ScoreActivation":
+    def from_backend(cls, backend: EncoderBackend) -> "ScoreActivation":
         """
         Find the activation matching the training loss of a model series.
 

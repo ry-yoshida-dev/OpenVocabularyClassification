@@ -472,7 +472,7 @@ class OpenVocabularyClassifier:
             layout=prepared_prompt.layout,
             embedding_logits=embedding_logits,
             class_scores=prepared_prompt.aggregator.score(
-                embedding_logits, ScoreActivation.of(self.settings.encoder.backend)
+                embedding_logits, ScoreActivation.from_backend(self.settings.encoder.backend)
             ),
         )
 

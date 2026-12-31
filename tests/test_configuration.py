@@ -92,8 +92,8 @@ def test_invalid_sections_raise(values: dict[str, object], error: type[Exception
 
 
 def test_backends_score_by_their_training_loss() -> None:
-    assert ScoreActivation.of(EncoderBackend.CLIP) is ScoreActivation.SOFTMAX
-    assert ScoreActivation.of(EncoderBackend.SIGLIP) is ScoreActivation.SIGMOID
+    assert ScoreActivation.from_backend(EncoderBackend.CLIP) is ScoreActivation.SOFTMAX
+    assert ScoreActivation.from_backend(EncoderBackend.SIGLIP) is ScoreActivation.SIGMOID
 
 
 def test_default_template_uses_the_bare_query() -> None:
