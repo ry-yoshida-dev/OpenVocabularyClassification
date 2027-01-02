@@ -41,5 +41,5 @@ class ClassifierSettings:
     aggregation: PromptAggregation = field(default_factory=PromptAggregation)
 
     def __post_init__(self) -> None:
-        ScoreActivation.of(self.encoder.backend)
+        ScoreActivation.from_backend(self.encoder.backend)
         TextTemplates(self.text_templates)

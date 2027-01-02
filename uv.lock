@@ -9,7 +9,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "0001-01-01T00:00:00Z" # This has no effect and is included for backwards compatibility when using relative exclude-newer values.
+exclude-newer = "2026-12-25T07:05:41.923682Z"
 exclude-newer-span = "P7D"
 
 [options.exclude-newer-package]
@@ -242,15 +242,15 @@ wheels = [
 
 [[package]]
 name = "array-utility"
-version = "0.2.0"
+version = "0.3.0"
 source = { registry = "https://ry-yoshida-dev.github.io/python-index/simple/" }
 dependencies = [
     { name = "array-type" },
     { name = "numpy" },
 ]
-sdist = { url = "https://github.com/ry-yoshida-dev/ArrayUtility/releases/download/v0.2.0/array_utility-0.2.0.tar.gz", hash = "sha256:d2b6f7485d7815b77dcc2817d7d136a08ba2ad5fdf60aa8b5bf81f45bf8182dd" }
+sdist = { url = "https://github.com/ry-yoshida-dev/ArrayUtility/releases/download/v0.3.0/array_utility-0.3.0.tar.gz", hash = "sha256:065da1fa63c8f3cb297bf022fd788740bffc138bcb3585e6e696ee651a864257" }
 wheels = [
-    { url = "https://github.com/ry-yoshida-dev/ArrayUtility/releases/download/v0.2.0/array_utility-0.2.0-py3-none-any.whl", hash = "sha256:abe3e8f127a8e5885fa128e10a3fb22a7a900fbbebafbc2af12ce1506e0a1eca" },
+    { url = "https://github.com/ry-yoshida-dev/ArrayUtility/releases/download/v0.3.0/array_utility-0.3.0-py3-none-any.whl", hash = "sha256:bbadfba7a810402ff0a49cf2d35795bf395c9b834d37b747e05b049a344e5dcd" },
 ]
 
 [[package]]
@@ -482,7 +482,7 @@ name = "cuda-bindings"
 version = "13.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cuda-pathfinder" },
+    { name = "cuda-pathfinder", marker = "python_full_version < '3.15'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b9/a6/13d14600381bdbfe55dfc35564e4bf4a208f169ee9f6cbeb356564268aff/cuda_bindings-13.5.0-cp312-cp312-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:40eadfad6ae1554f8c1aa456620a85a49a275fc902f2c6dd93ee8c488b2c5e9f", size = 7354398, upload-time = "2026-11-05T12:06:03.542Z" },
@@ -517,52 +517,52 @@ wheels = [
 
 [package.optional-dependencies]
 cublas = [
-    { name = "nvidia-cublas", marker = "platform_machine == 'aarch64' or platform_machine == 'x86_64'" },
-    { name = "nvidia-cuda-nvrtc", marker = "platform_machine == 'aarch64' or platform_machine == 'x86_64'" },
+    { name = "nvidia-cublas", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32')" },
+    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32')" },
 ]
 cudart = [
-    { name = "nvidia-cuda-runtime", marker = "platform_machine == 'aarch64' or platform_machine == 'x86_64'" },
+    { name = "nvidia-cuda-runtime", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32')" },
 ]
 cufft = [
-    { name = "nvidia-cufft", marker = "platform_machine == 'aarch64' or platform_machine == 'x86_64'" },
-    { name = "nvidia-nvjitlink", marker = "platform_machine == 'aarch64' or platform_machine == 'x86_64'" },
+    { name = "nvidia-cufft", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32')" },
 ]
 cufile = [
-    { name = "nvidia-cufile", marker = "platform_machine == 'aarch64' or platform_machine == 'x86_64'" },
+    { name = "nvidia-cufile", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux')" },
 ]
 cupti = [
-    { name = "nvidia-cuda-cupti", marker = "platform_machine == 'aarch64' or platform_machine == 'x86_64'" },
+    { name = "nvidia-cuda-cupti", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32')" },
 ]
 cusolver = [
-    { name = "nvidia-cublas", marker = "platform_machine == 'aarch64' or platform_machine == 'x86_64'" },
-    { name = "nvidia-cusolver", marker = "platform_machine == 'aarch64' or platform_machine == 'x86_64'" },
-    { name = "nvidia-cusparse", marker = "platform_machine == 'aarch64' or platform_machine == 'x86_64'" },
-    { name = "nvidia-nvjitlink", marker = "platform_machine == 'aarch64' or platform_machine == 'x86_64'" },
+    { name = "nvidia-cublas", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32')" },
+    { name = "nvidia-cusolver", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32')" },
+    { name = "nvidia-cusparse", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32')" },
 ]
 cusparse = [
-    { name = "nvidia-cusparse", marker = "platform_machine == 'aarch64' or platform_machine == 'x86_64'" },
-    { name = "nvidia-nvjitlink", marker = "platform_machine == 'aarch64' or platform_machine == 'x86_64'" },
+    { name = "nvidia-cusparse", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32')" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32')" },
 ]
 nvjitlink = [
-    { name = "nvidia-nvjitlink", marker = "platform_machine == 'aarch64' or platform_machine == 'x86_64'" },
+    { name = "nvidia-nvjitlink", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32')" },
 ]
 nvrtc = [
-    { name = "nvidia-cuda-nvrtc", marker = "platform_machine == 'aarch64' or platform_machine == 'x86_64'" },
+    { name = "nvidia-cuda-nvrtc", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32')" },
 ]
 nvtx = [
-    { name = "nvidia-nvtx", marker = "platform_machine == 'aarch64' or platform_machine == 'x86_64'" },
+    { name = "nvidia-nvtx", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32')" },
 ]
 
 [[package]]
 name = "dataclass-initializer"
-version = "0.2.0"
+version = "0.3.0"
 source = { registry = "https://ry-yoshida-dev.github.io/python-index/simple/" }
 dependencies = [
     { name = "omegaconf" },
 ]
-sdist = { url = "https://github.com/ry-yoshida-dev/DataclassInitializer/releases/download/v0.2.0/dataclass_initializer-0.2.0.tar.gz", hash = "sha256:e471548483a072163c7c70720b8d772d0e9f2d0b645a64b6333183fc1ac8ccb8" }
+sdist = { url = "https://github.com/ry-yoshida-dev/DataclassInitializer/releases/download/v0.3.0/dataclass_initializer-0.3.0.tar.gz", hash = "sha256:137c22f33172d4693ae43ce43eab7836734bade79fdff487d543c408578fa6e1" }
 wheels = [
-    { url = "https://github.com/ry-yoshida-dev/DataclassInitializer/releases/download/v0.2.0/dataclass_initializer-0.2.0-py3-none-any.whl", hash = "sha256:d241c87261b79e8d8381783d80c3af28aee506b7b3444673f8908ec7ce5fa90e" },
+    { url = "https://github.com/ry-yoshida-dev/DataclassInitializer/releases/download/v0.3.0/dataclass_initializer-0.3.0-py3-none-any.whl", hash = "sha256:77db1c90bbea08e6c4d1fb08ec9f15f6e40c80d598a649d7b80b4b7c7f641071" },
 ]
 
 [[package]]
@@ -710,7 +710,7 @@ wheels = [
 
 [[package]]
 name = "geometry"
-version = "0.5.0"
+version = "0.5.1"
 source = { registry = "https://ry-yoshida-dev.github.io/python-index/simple/" }
 dependencies = [
     { name = "array-type" },
@@ -722,9 +722,9 @@ dependencies = [
     { name = "shapely" },
     { name = "units" },
 ]
-sdist = { url = "https://github.com/ry-yoshida-dev/Geometry/releases/download/v0.5.0/geometry-0.5.0.tar.gz", hash = "sha256:4d90e9cf220d5c5820dd447e3dd1330454a827ea8b83c35fd509061eb57eaf10" }
+sdist = { url = "https://github.com/ry-yoshida-dev/Geometry/releases/download/v0.5.1/geometry-0.5.1.tar.gz", hash = "sha256:20d0e77ecb055b2806b02de5529542d6bbc32e9f9d92f11e9ccb037de06581e9" }
 wheels = [
-    { url = "https://github.com/ry-yoshida-dev/Geometry/releases/download/v0.5.0/geometry-0.5.0-py3-none-any.whl", hash = "sha256:15ec24eb0d6bc18d045bbd497cd74192d0c6f1fb4d3f96fb3bd960b59f0bd4fc" },
+    { url = "https://github.com/ry-yoshida-dev/Geometry/releases/download/v0.5.1/geometry-0.5.1-py3-none-any.whl", hash = "sha256:d5bc6a7c054b6c631f430a8ffdb3ed25894dbb2190d4a68cda224f85e5ca0cca" },
 ]
 
 [[package]]
@@ -939,7 +939,7 @@ wheels = [
 
 [[package]]
 name = "handedness-rotation"
-version = "0.1.1"
+version = "0.1.2"
 source = { registry = "https://ry-yoshida-dev.github.io/python-index/simple/" }
 dependencies = [
     { name = "array-type" },
@@ -949,9 +949,9 @@ dependencies = [
     { name = "scipy" },
     { name = "units" },
 ]
-sdist = { url = "https://github.com/ry-yoshida-dev/HandednessRotation/releases/download/v0.1.1/handedness_rotation-0.1.1.tar.gz", hash = "sha256:f14e893ef20646508fe77398d838dd2349e80d0ef77105847707ceaa590c2c9d" }
+sdist = { url = "https://github.com/ry-yoshida-dev/HandednessRotation/releases/download/v0.1.2/handedness_rotation-0.1.2.tar.gz", hash = "sha256:3d70f55e6c7912e842768880b23c038546b4f4148379474837b49932e9223095" }
 wheels = [
-    { url = "https://github.com/ry-yoshida-dev/HandednessRotation/releases/download/v0.1.1/handedness_rotation-0.1.1-py3-none-any.whl", hash = "sha256:0a57cd3b590eeb498eebbe6c81f0cc5cd1ae8a5ef7640e9eac7cb13ea4f73cd8" },
+    { url = "https://github.com/ry-yoshida-dev/HandednessRotation/releases/download/v0.1.2/handedness_rotation-0.1.2-py3-none-any.whl", hash = "sha256:e9df9a4e3638d0d37ebf9aa3283e5a734345177e1d9957ec344b085b90034cba" },
 ]
 
 [[package]]
@@ -1077,7 +1077,7 @@ wheels = [
 
 [[package]]
 name = "image-encoding"
-version = "0.5.0"
+version = "0.7.0"
 source = { registry = "https://ry-yoshida-dev.github.io/python-index/simple/" }
 dependencies = [
     { name = "array-type" },
@@ -1101,9 +1101,9 @@ dependencies = [
     { name = "torchvision" },
     { name = "transformers" },
 ]
-sdist = { url = "https://github.com/ry-yoshida-dev/ImageEncoding/releases/download/v0.5.0/image_encoding-0.5.0.tar.gz", hash = "sha256:2d63ebc884fd83291b4a4b5fa2a0cc259e1e57857d66a5dd0d64647678586c7e" }
+sdist = { url = "https://github.com/ry-yoshida-dev/ImageEncoding/releases/download/v0.7.0/image_encoding-0.7.0.tar.gz", hash = "sha256:306b8cfe858ccd8f9fd0c9964ffff6c1a9065aeef5051065b3dc0b13a9e1758c" }
 wheels = [
-    { url = "https://github.com/ry-yoshida-dev/ImageEncoding/releases/download/v0.5.0/image_encoding-0.5.0-py3-none-any.whl", hash = "sha256:6d0dc26b5f9b129311da54b83a2c6da600813f2c8b66663fd4b4b4100dd46321" },
+    { url = "https://github.com/ry-yoshida-dev/ImageEncoding/releases/download/v0.7.0/image_encoding-0.7.0-py3-none-any.whl", hash = "sha256:86052aae96d564e80e122b9d3494628e4aa2b96c5e66fe1774b94a49344398a1" },
 ]
 
 [package.optional-dependencies]
@@ -1116,7 +1116,7 @@ triton = [
 
 [[package]]
 name = "image-tools"
-version = "0.3.0"
+version = "0.4.0"
 source = { registry = "https://ry-yoshida-dev.github.io/python-index/simple/" }
 dependencies = [
     { name = "array-type" },
@@ -1127,9 +1127,9 @@ dependencies = [
     { name = "pillow" },
     { name = "torch" },
 ]
-sdist = { url = "https://github.com/ry-yoshida-dev/ImageTools/releases/download/v0.3.0/image_tools-0.3.0.tar.gz", hash = "sha256:feb2846013aa306163f77e6009d6116a1d04205f32b934c3c038e8dd0c98c7e5" }
+sdist = { url = "https://github.com/ry-yoshida-dev/ImageTools/releases/download/v0.4.0/image_tools-0.4.0.tar.gz", hash = "sha256:eb6fc080e2e20b3d8448f76ba9224c9c0ab3adaf1ef20216e80dc374820f357e" }
 wheels = [
-    { url = "https://github.com/ry-yoshida-dev/ImageTools/releases/download/v0.3.0/image_tools-0.3.0-py3-none-any.whl", hash = "sha256:1f88090dd2912155534d7f655a68691a7945ca65d4185f30f4bfbdf8938a7dab" },
+    { url = "https://github.com/ry-yoshida-dev/ImageTools/releases/download/v0.4.0/image_tools-0.4.0-py3-none-any.whl", hash = "sha256:7ed13e754dab056366e2ed287ab96787eaff4d5b9eff133d7030f97ad23432cb" },
 ]
 
 [[package]]
@@ -1525,7 +1525,7 @@ wheels = [
 
 [[package]]
 name = "model-downloader"
-version = "0.6.0"
+version = "0.8.0"
 source = { registry = "https://ry-yoshida-dev.github.io/python-index/simple/" }
 dependencies = [
     { name = "file-downloader" },
@@ -1533,21 +1533,21 @@ dependencies = [
     { name = "huggingface-hub" },
     { name = "license-kit" },
 ]
-sdist = { url = "https://github.com/ry-yoshida-dev/ModelDownloader/releases/download/v0.6.0/model_downloader-0.6.0.tar.gz", hash = "sha256:9c520abaf628375d1efda5eec33b15a06a6f1bf2b10c479a4da9c65e93f85f5c" }
+sdist = { url = "https://github.com/ry-yoshida-dev/ModelDownloader/releases/download/v0.8.0/model_downloader-0.8.0.tar.gz", hash = "sha256:7c895ae901b1202319229cbc65cafbe32acda19e20618d38f864bd6fe17795c5" }
 wheels = [
-    { url = "https://github.com/ry-yoshida-dev/ModelDownloader/releases/download/v0.6.0/model_downloader-0.6.0-py3-none-any.whl", hash = "sha256:577775e21d4017270a5fbb3d0829f37e4a5b715898682f2e37b133ce4dcbd3d7" },
+    { url = "https://github.com/ry-yoshida-dev/ModelDownloader/releases/download/v0.8.0/model_downloader-0.8.0-py3-none-any.whl", hash = "sha256:a584bd38d8cc6caf96156a1ca6918e91ebc73f11dc763ce574195ce5cd7098f3" },
 ]
 
 [[package]]
 name = "model-loader"
-version = "0.2.0"
+version = "0.2.1"
 source = { registry = "https://ry-yoshida-dev.github.io/python-index/simple/" }
 dependencies = [
     { name = "torch" },
 ]
-sdist = { url = "https://github.com/ry-yoshida-dev/ModelLoader/releases/download/v0.2.0/model_loader-0.2.0.tar.gz", hash = "sha256:a3a5a4993f12cebe9a61b3e66d86034a1e8cd7c96e8e904fcb646e588e3dbb33" }
+sdist = { url = "https://github.com/ry-yoshida-dev/ModelLoader/releases/download/v0.2.1/model_loader-0.2.1.tar.gz", hash = "sha256:34dccdf0916daeb0f8046b1556b51b8e0d1633cc96026428c0b12653b128e252" }
 wheels = [
-    { url = "https://github.com/ry-yoshida-dev/ModelLoader/releases/download/v0.2.0/model_loader-0.2.0-py3-none-any.whl", hash = "sha256:6305165c7a5dea28071482a65612feced1dc7766b553f628d828b7f7edc4bd78" },
+    { url = "https://github.com/ry-yoshida-dev/ModelLoader/releases/download/v0.2.1/model_loader-0.2.1-py3-none-any.whl", hash = "sha256:faaec43de8b4096a1bbf7cc94677ee55645cfe8c255a70e2c5923d50e4cfda71" },
 ]
 
 [package.optional-dependencies]
@@ -2126,7 +2126,7 @@ wheels = [
 
 [[package]]
 name = "open-vocabulary-classification"
-version = "0.3.0"
+version = "0.4.1"
 source = { editable = "." }
 dependencies = [
     { name = "array-type" },
@@ -2166,9 +2166,9 @@ requires-dist = [
     { name = "dataclass-initializer", marker = "extra == 'dev'", specifier = ">=0.2.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
     { name = "dictconfig-handler", specifier = ">=0.3.1", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
     { name = "image-container", specifier = ">=0.5.1", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
-    { name = "image-encoding", specifier = ">=0.5.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
-    { name = "image-encoding", extras = ["onnx"], marker = "extra == 'onnx'", specifier = ">=0.5.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
-    { name = "image-encoding", extras = ["triton"], marker = "extra == 'triton'", specifier = ">=0.5.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
+    { name = "image-encoding", specifier = ">=0.6.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
+    { name = "image-encoding", extras = ["onnx"], marker = "extra == 'onnx'", specifier = ">=0.6.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
+    { name = "image-encoding", extras = ["triton"], marker = "extra == 'triton'", specifier = ">=0.6.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
     { name = "inference-engine", specifier = ">=0.8.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
     { name = "model-downloader", specifier = ">=0.6.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
     { name = "mypy", marker = "extra == 'dev'" },
@@ -2924,15 +2924,15 @@ wheels = [
 
 [[package]]
 name = "rotation"
-version = "0.4.0"
+version = "0.4.1"
 source = { registry = "https://ry-yoshida-dev.github.io/python-index/simple/" }
 dependencies = [
     { name = "array-type" },
     { name = "numpy" },
 ]
-sdist = { url = "https://github.com/ry-yoshida-dev/Rotation/releases/download/v0.4.0/rotation-0.4.0.tar.gz", hash = "sha256:bccf0037a9814cefc973babc986b6fa5a92a00f1d8919766f7f357581ab1a333" }
+sdist = { url = "https://github.com/ry-yoshida-dev/Rotation/releases/download/v0.4.1/rotation-0.4.1.tar.gz", hash = "sha256:06b3d31dd2ea57d46064f2b8e2a79ea52194a48a93b6145e80423c5013d5e1bc" }
 wheels = [
-    { url = "https://github.com/ry-yoshida-dev/Rotation/releases/download/v0.4.0/rotation-0.4.0-py3-none-any.whl", hash = "sha256:4b8c46852b3d327acaa7e04d901e4b12ca224fafc1bae3dd01f00957f59fe0a2" },
+    { url = "https://github.com/ry-yoshida-dev/Rotation/releases/download/v0.4.1/rotation-0.4.1-py3-none-any.whl", hash = "sha256:f3d9db7787f7826e0cebbd4daabf02c54454a07bf583ad33b14d6bbf8a8f5e1d" },
 ]
 
 [[package]]

@@ -77,7 +77,8 @@ class SquarePadder:
         Returns
         -------
         Image.Image
-            The image itself when it needs no padding, otherwise a square with the image centered on ``fill_color``.
+            The image, shrunk if its square is longer than ``MAXIMUM_SIDE``, centered on a square of ``fill_color``; the
+            image itself when it needs neither.
         """
         side: int = self._square_side(image)
         if side > self.MAXIMUM_SIDE:
